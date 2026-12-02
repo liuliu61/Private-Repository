@@ -6,6 +6,7 @@ import {
   Alert, Button, Card, Col, Descriptions, Form, Input, InputNumber, List, message, Modal, Row, Select,
   Radio, Space, Statistic, Table, Tabs, Tag, Typography,
 } from 'antd';
+import ThemeSwitcher from '../theme-switcher';
 import {
   AccountBookOutlined, BellOutlined, CreditCardOutlined,
   FileDoneOutlined, LockOutlined, LogoutOutlined, PayCircleOutlined, PlusOutlined, ReloadOutlined, RollbackOutlined, UserOutlined, WalletOutlined,
@@ -164,7 +165,7 @@ async function loadWalletTx(t: string, walletId: string) {
       <style>{`${portalCss}`}</style>
       <header className="portal-header">
         <div className="portal-brand"><div className="portal-logo">财</div><div><div className="portal-title">客户中心</div><div className="portal-sub">CUSTOMER PORTAL</div></div></div>
-        <div className="portal-user"><BellOutlined /><span>{me?.customerName || ''}</span><Button type="text" icon={<LogoutOutlined />} onClick={logout}>退出</Button></div>
+        <div className="portal-user"><BellOutlined /><span>{me?.customerName || ''}</span><ThemeSwitcher iconOnly /><Button type="text" icon={<LogoutOutlined />} onClick={logout}>退出</Button></div>
       </header>
 
       <div className="portal-body">

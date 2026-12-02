@@ -6,6 +6,7 @@ import {
   Alert, Button, Card, Col, Descriptions, Drawer, Form, Input, InputNumber, List, message, Modal, Row,
   Select, Space, Statistic, Table, Tabs, Tag, Typography,
 } from 'antd';
+import ThemeSwitcher from '../theme-switcher';
 import {
   AccountBookOutlined, BellOutlined, CheckCircleOutlined, CloseCircleOutlined, CreditCardOutlined,
   FileDoneOutlined, LockOutlined, LogoutOutlined, ReloadOutlined, RollbackOutlined, TeamOutlined, UserOutlined, WalletOutlined,
@@ -200,7 +201,7 @@ export default function AgentPortalPage() {
       <style>{`${portalCss}`}</style>
       <header className="portal-header">
         <div className="portal-brand"><div className="portal-logo">代</div><div><div className="portal-title">代理商工作台</div><div className="portal-sub">AGENT PORTAL</div></div></div>
-        <div className="portal-user"><BellOutlined /><span>{me?.displayName || ''}</span><Button type="text" icon={<LogoutOutlined />} onClick={logout}>退出</Button></div>
+        <div className="portal-user"><BellOutlined /><span>{me?.displayName || ''}</span><ThemeSwitcher iconOnly /><Button type="text" icon={<LogoutOutlined />} onClick={logout}>退出</Button></div>
       </header>
 
       <div className="portal-body">
