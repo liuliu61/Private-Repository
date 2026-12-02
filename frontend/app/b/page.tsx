@@ -236,7 +236,7 @@ export default function AgentPortalPage() {
                             <Button danger size="small" icon={<CloseCircleOutlined />} onClick={() => { setCurrentReq(r); setRejectOpen(true); rejectForm.resetFields(); }}>驳回</Button>
                           </Space>
                         ) : (
-                          <span style={{ color: '#8b8ea8', fontSize: 12 }}>{r.statusLabel}{r.confirmedAt ? ` · ${new Date(r.confirmedAt).toLocaleString('zh-CN')}` : ''}{r.rejectReason ? ` · ${r.rejectReason}` : ''}</span>
+                          <span style={{ color: '#8b97ae', fontSize: 12 }}>{r.statusLabel}{r.confirmedAt ? ` · ${new Date(r.confirmedAt).toLocaleString('zh-CN')}` : ''}{r.rejectReason ? ` · ${r.rejectReason}` : ''}</span>
                         ),
                       },
                     ]} />
@@ -269,7 +269,7 @@ export default function AgentPortalPage() {
                             <Button danger size="small" icon={<CloseCircleOutlined />} onClick={() => { setCurrentRefund(r); setRefundRejectOpen(true); rejectRefundForm.resetFields(); }}>驳回</Button>
                           </Space>
                         ) : (
-                          <span style={{ color: '#8b8ea8', fontSize: 12 }}>{r.statusLabel}{r.cashAmount ? ` · 退现金 ¥${r.cashAmount}` : ''}{r.rejectReason ? ` · ${r.rejectReason}` : ''}</span>
+                          <span style={{ color: '#8b97ae', fontSize: 12 }}>{r.statusLabel}{r.cashAmount ? ` · 退现金 ¥${r.cashAmount}` : ''}{r.rejectReason ? ` · ${r.rejectReason}` : ''}</span>
                         ),
                       },
                     ]} />
@@ -297,7 +297,7 @@ export default function AgentPortalPage() {
                     { title: '客户', dataIndex: 'customerName' },
                     { title: '钱包', dataIndex: 'walletName' },
                     { title: '类型', dataIndex: 'businessTypeLabel' },
-                    { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#ef4444' : '#22c55e' }}>{v}</b> },
+                    { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#fb7185' : '#34d399' }}>{v}</b> },
                     { title: '余额', dataIndex: 'balanceAfter' },
                     { title: '业务单号', dataIndex: 'businessNo' },
                     { title: '时间', dataIndex: 'occurredAt', render: (v: string) => new Date(v).toLocaleString('zh-CN') },
@@ -330,7 +330,7 @@ export default function AgentPortalPage() {
             <Descriptions.Item label="提交人">{currentRefund.submitterName || '—'}</Descriptions.Item>
             <Descriptions.Item label="推广账户" span={2}>{currentRefund.promotionAccountName}{currentRefund.platformAccountId ? `（${currentRefund.platformAccountId}）` : ''}</Descriptions.Item>
             <Descriptions.Item label="申请退款"><b>{currentRefund.amountLabel === '全退' ? '全退' : `¥${currentRefund.amount}`}</b></Descriptions.Item>
-            <Descriptions.Item label="账户当前余额"><b style={{ color: '#1677ff' }}>¥{currentRefund.promotionAccountBalance ?? '0.00'}</b></Descriptions.Item>
+            <Descriptions.Item label="账户当前余额"><b style={{ color: '#6ea8ff' }}>¥{currentRefund.promotionAccountBalance ?? '0.00'}</b></Descriptions.Item>
             <Descriptions.Item label="资金类型"><Tag color={currentRefund.fundType === 'PUBLIC' ? 'blue' : 'green'}>{currentRefund.fundType === 'PUBLIC' ? '对公' : '对私'}</Tag></Descriptions.Item>
             <Descriptions.Item label="申请时间" span={2}>{new Date(currentRefund.createdAt).toLocaleString('zh-CN')}</Descriptions.Item>
             {currentRefund.remark && <Descriptions.Item label="备注" span={2}>{currentRefund.remark}</Descriptions.Item>}
@@ -338,7 +338,7 @@ export default function AgentPortalPage() {
         )}
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="通过后将按客户返点比例换算现金退回客户钱包，并同步扣减推广账户余额。" />
         <div style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 6, fontSize: 13, color: '#555' }}>实际退款账户币（必填）</div>
+          <div style={{ marginBottom: 6, fontSize: 13, color: '#8894ab' }}>实际退款账户币（必填）</div>
           <InputNumber id="refund-actual-amount" style={{ width: '100%' }} min={0.01} precision={2} placeholder="请输入实际退款账户币" prefix="¥" defaultValue={currentRefund?.amountLabel === '全退' ? undefined : Number(currentRefund?.amount)} />
         </div>
         <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
@@ -366,7 +366,7 @@ export default function AgentPortalPage() {
               <Descriptions.Item label="客户">{currentReq.customerName}</Descriptions.Item>
               <Descriptions.Item label="推广账户">{currentReq.promotionAccountName}（{currentReq.platformAccountId || '无ID'}）</Descriptions.Item>
               <Descriptions.Item label="资金类型"><Tag color={currentReq.fundType === 'PUBLIC' ? 'blue' : 'green'}>{currentReq.fundType === 'PUBLIC' ? '对公' : '对私'}</Tag></Descriptions.Item>
-              <Descriptions.Item label="申请金额"><b style={{ color: '#4338ca' }}>¥{currentReq.amount}</b></Descriptions.Item>
+              <Descriptions.Item label="申请金额"><b style={{ color: '#a5b8ff' }}>¥{currentReq.amount}</b></Descriptions.Item>
               <Descriptions.Item label="申请时间">{new Date(currentReq.createdAt).toLocaleString('zh-CN')}</Descriptions.Item>
               {currentReq.remark ? <Descriptions.Item label="备注" span={2}>{currentReq.remark}</Descriptions.Item> : null}
             </Descriptions>
@@ -464,7 +464,7 @@ function AgentLogin({ onLogin }: { onLogin: (token: string) => void }) {
         <Card className="portal-login-card" variant="borderless">
           <div className="portal-login-logo">代</div>
           <Typography.Title level={3} style={{ textAlign: 'center', marginBottom: 4 }}>代理商工作台</Typography.Title>
-          <p style={{ textAlign: 'center', color: '#8b8ea8', marginTop: 0 }}>名下客户 · 充值处理 · 资金结算 · 发票</p>
+          <p style={{ textAlign: 'center', color: '#8b97ae', marginTop: 0 }}>名下客户 · 充值处理 · 资金结算 · 发票</p>
           <Form layout="vertical" size="large" onFinish={submit} requiredMark={false}>
             <Form.Item name="username" rules={[{ required: true, message: '请输入账号' }]}><Input prefix={<UserOutlined />} placeholder="请输入账号" /></Form.Item>
             <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}><Input.Password prefix={<LockOutlined />} placeholder="请输入密码" /></Form.Item>
@@ -494,17 +494,24 @@ function RadioGroup({ value, onChange }: { value: string; onChange: (e: any) => 
 }
 
 const portalCss = `
-.portal-shell { min-height: 100vh; background: linear-gradient(135deg, #e0e7ff 0%, #f0f4ff 25%, #fdf2f8 50%, #ecfeff 75%, #f0fdf4 100%); }
-.portal-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: rgba(255,255,255,0.72); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.8); box-shadow: 0 8px 32px rgba(31,38,135,0.08); position: sticky; top: 0; z-index: 10; }
+.portal-shell { min-height: 100vh; background: transparent; color: #e9eefb; }
+.portal-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: rgba(255,255,255,0.05); backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%); border-bottom: 1px solid rgba(255,255,255,0.09); box-shadow: 0 8px 32px rgba(2,6,20,0.4); position: sticky; top: 0; z-index: 10; }
 .portal-brand { display: flex; align-items: center; gap: 12px; }
-.portal-logo, .portal-login-logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(102,126,234,0.4); }
-.portal-title { font-size: 18px; font-weight: 700; color: #4338ca; }
-.portal-sub { font-size: 11px; letter-spacing: 2px; color: #a5a8c0; }
-.portal-user { display: flex; align-items: center; gap: 14px; color: #4b4e6d; }
+.portal-logo, .portal-login-logo { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #4f7dff 0%, #8b5cf6 100%); color: #fff; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(79,125,255,0.5), inset 2px 2px 2px rgba(255,255,255,0.45); }
+.portal-title { font-size: 18px; font-weight: 700; color: #ffffff; }
+.portal-sub { font-size: 11px; letter-spacing: 2px; color: #6b778f; }
+.portal-user { display: flex; align-items: center; gap: 14px; color: #b7c2d6; }
 .portal-body { padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
-.portal-card { border: 1px solid rgba(255,255,255,0.8) !important; background: rgba(255,255,255,0.68) !important; backdrop-filter: blur(20px) !important; box-shadow: 0 8px 32px rgba(31,38,135,0.08) !important; border-radius: 16px !important; }
+.portal-card { border: 1px solid rgba(255,255,255,0.11) !important; background: rgba(255,255,255,0.055) !important; backdrop-filter: blur(24px) saturate(165%) !important; -webkit-backdrop-filter: blur(24px) saturate(165%) !important; box-shadow: inset 2px 2px 2px rgba(255,255,255,0.2), inset -2px -2px 2px rgba(255,255,255,0.06), 0 18px 48px rgba(2,6,20,0.45) !important; border-radius: 22px !important; }
 .portal-main { margin-top: 16px; }
 .portal-login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-.portal-login-card { width: 380px; max-width: 100%; border-radius: 20px !important; background: rgba(255,255,255,0.72) !important; backdrop-filter: blur(24px) !important; border: 1px solid rgba(255,255,255,0.85) !important; box-shadow: 0 16px 48px rgba(31,38,135,0.14) !important; padding: 8px 12px; }
-.portal-login-logo { width: 56px; height: 56px; font-size: 26px; margin: 8px auto 12px; }
+.portal-login-card { width: 380px; max-width: 100%; border-radius: 26px !important; background: rgba(255,255,255,0.06) !important; backdrop-filter: blur(30px) saturate(175%) !important; -webkit-backdrop-filter: blur(30px) saturate(175%) !important; border: 1px solid rgba(255,255,255,0.14) !important; box-shadow: inset 2px 2px 3px rgba(255,255,255,0.24), 0 30px 80px rgba(2,6,20,0.6) !important; padding: 8px 12px; }
+.portal-login-logo { width: 56px; height: 56px; font-size: 26px; margin: 8px auto 12px; border-radius: 18px; }
+.portal-login-card .ant-card-body { padding: 18px 12px 10px; }
+.portal-login-card .ant-typography { color: #ffffff !important; margin-bottom: 6px; }
+.portal-login-card p { margin: 0 0 20px; font-size: 13px; }
+.portal-login-card .ant-form-item { margin-bottom: 16px; }
+.portal-login-card .ant-form-item:last-of-type { margin-bottom: 20px; }
+.portal-login-card .ant-btn-primary { height: 44px; border-radius: 13px; font-weight: 600; letter-spacing: 1px; }
+
 `;

@@ -172,8 +172,8 @@ export default function RebatePanel({ token, customers, suppliers, onError }: Re
         ) : (
           <div>
             <Row gutter={16} style={{ marginBottom: 16 }}>
-              <Col span={6}><Card><Statistic title="待确认" value={pendingCount} suffix="笔" valueStyle={{ color: '#faad14' }} /></Card></Col>
-              <Col span={6}><Card><Statistic title="已确认" value={confirmedCount} suffix="笔" valueStyle={{ color: '#52c41a' }} /></Card></Col>
+              <Col span={6}><Card><Statistic title="待确认" value={pendingCount} suffix="笔" valueStyle={{ color: '#fbbf24' }} /></Card></Col>
+              <Col span={6}><Card><Statistic title="已确认" value={confirmedCount} suffix="笔" valueStyle={{ color: '#34d399' }} /></Card></Col>
               <Col span={6}><Card><Statistic title="返点总额" value={totalAmount.toFixed(2)} prefix="¥" /></Card></Col>
               <Col span={6}><Card><Statistic title="规则总数" value={rules.length} suffix="条" /></Card></Col>
             </Row>

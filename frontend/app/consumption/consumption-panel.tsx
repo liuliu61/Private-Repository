@@ -107,7 +107,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总现金消耗" value={formatMoney(overview.totalCash)} prefix="¥" /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总返点" value={formatMoney(overview.totalRebate)} /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总服务成本" value={formatMoney(overview.totalServiceCost)} prefix="¥" /></Card></Col>
-            <Col xs={12} sm={8} lg={4}><Card><Statistic title="总毛利" value={formatMoney(overview.totalProfit)} prefix="¥" valueStyle={{ color: parseFloat(overview.totalProfit) >= 0 ? '#3f8600' : '#cf1322' }} /></Card></Col>
+            <Col xs={12} sm={8} lg={4}><Card><Statistic title="总毛利" value={formatMoney(overview.totalProfit)} prefix="¥" valueStyle={{ color: parseFloat(overview.totalProfit) >= 0 ? '#5fd48a' : '#ff8a95' }} /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="毛利率" value={profitRate} suffix="%" /></Card></Col>
           </Row>
         )}
@@ -118,7 +118,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
               { title: '排名', key: 'rank', render: (_: unknown, __: unknown, index: number) => index + 1, width: 60 },
               { title: '客户', dataIndex: 'customerName' },
               { title: '消耗(币)', dataIndex: 'creditAmount', render: (v: string) => formatMoney(v) },
-              { title: '毛利', dataIndex: 'profit', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#3f8600' : '#cf1322' }}>¥{formatMoney(v)}</span> },
+              { title: '毛利', dataIndex: 'profit', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#5fd48a' : '#ff8a95' }}>¥{formatMoney(v)}</span> },
             ]} />
           </Card>
         )}
@@ -132,7 +132,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             { title: '现金消耗', dataIndex: 'cashAmount', render: (v: string) => `¥${formatMoney(v)}`, width: 120 },
             { title: '返点', dataIndex: 'rebateAmount', render: (v: string) => formatMoney(v), width: 100 },
             { title: '服务成本', dataIndex: 'serviceCost', render: (v: string) => `¥${formatMoney(v)}`, width: 110 },
-            { title: '毛利', dataIndex: 'profitAmount', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#3f8600' : '#cf1322' }}>¥{formatMoney(v)}</span>, width: 110 },
+            { title: '毛利', dataIndex: 'profitAmount', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#5fd48a' : '#ff8a95' }}>¥{formatMoney(v)}</span>, width: 110 },
             { title: '操作', key: 'action', width: 80, render: (_: unknown, row: ConsumptionRecord) => <Button type="link" size="small" danger onClick={() => void handleDelete(row.id)}>删除</Button> },
           ]} />
         </Card>

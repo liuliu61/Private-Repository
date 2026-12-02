@@ -162,9 +162,9 @@ export default function ChannelPanel({ token, onError }: { token: string; onErro
           { title: '端口名称', dataIndex: 'name', width: 180 },
           { title: '端口编码', dataIndex: 'code', width: 120, render: (v: string) => v || '-' },
           { title: '所属平台', dataIndex: 'platform', width: 130, render: (v: string) => v ? <Tag color="blue">{platformOptions.find(p => p.value === v)?.label || v}</Tag> : '-' },
-          { title: '对公成本返点(%)', dataIndex: 'defaultCostRebatePublic', width: 140, render: (v: string) => <b style={{ color: '#1677ff' }}>{v}%</b> },
-          { title: '对私成本返点(%)', dataIndex: 'defaultCostRebatePrivate', width: 140, render: (v: string) => <b style={{ color: '#fa8c16' }}>{v}%</b> },
-          { title: '置顶', dataIndex: 'isPinned', width: 80, render: (v: boolean) => v ? <Tag color="blue">已置顶</Tag> : <span style={{ color: '#cbd5e1' }}>—</span> },
+          { title: '对公成本返点(%)', dataIndex: 'defaultCostRebatePublic', width: 140, render: (v: string) => <b style={{ color: '#6ea8ff' }}>{v}%</b> },
+          { title: '对私成本返点(%)', dataIndex: 'defaultCostRebatePrivate', width: 140, render: (v: string) => <b style={{ color: '#fbbf24' }}>{v}%</b> },
+          { title: '置顶', dataIndex: 'isPinned', width: 80, render: (v: boolean) => v ? <Tag color="blue">已置顶</Tag> : <span style={{ color: 'rgba(255,255,255,0.18)' }}>—</span> },
           { title: '状态', dataIndex: 'status', width: 80, render: (v: string) => <Tag color={v === 'ACTIVE' ? 'green' : 'default'}>{v === 'ACTIVE' ? '启用' : '停用'}</Tag> },
           { title: '备注', dataIndex: 'remark', render: (v: string) => v || '-' },
           { title: '创建时间', dataIndex: 'createdAt', width: 170, render: (v: string) => new Date(v).toLocaleString('zh-CN') },
@@ -184,13 +184,13 @@ export default function ChannelPanel({ token, onError }: { token: string; onErro
       />
 
       <Modal title={detail ? `端口详情 - ${detail.channel.name}` : '端口详情'} open={detailOpen} onCancel={() => setDetailOpen(false)} footer={null} width={900}>
-        {detailLoading ? <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>加载中...</div> : detail && (
+        {detailLoading ? <div style={{ textAlign: 'center', padding: 40, color: '#8b97ae' }}>加载中...</div> : detail && (
           <div>
             <div style={{ display: 'flex', gap: 32, marginBottom: 16 }}>
-              <div><div style={{ fontSize: 12, color: '#64748b' }}>总充值单数</div><div style={{ fontSize: 20, fontWeight: 700 }}>{detail.recharge.totalCount} 笔</div></div>
-              <div><div style={{ fontSize: 12, color: '#64748b' }}>累计充值金额</div><div style={{ fontSize: 20, fontWeight: 700, color: '#10b981' }}>¥{detail.recharge.totalAmount}</div></div>
-              <div><div style={{ fontSize: 12, color: '#64748b' }}>已确认单数</div><div style={{ fontSize: 20, fontWeight: 700 }}>{detail.recharge.confirmedCount} 笔</div></div>
-              <div><div style={{ fontSize: 12, color: '#64748b' }}>已确认金额</div><div style={{ fontSize: 20, fontWeight: 700, color: '#1677ff' }}>¥{detail.recharge.confirmedAmount}</div></div>
+              <div><div style={{ fontSize: 12, color: '#9aa6bf' }}>总充值单数</div><div style={{ fontSize: 20, fontWeight: 700 }}>{detail.recharge.totalCount} 笔</div></div>
+              <div><div style={{ fontSize: 12, color: '#9aa6bf' }}>累计充值金额</div><div style={{ fontSize: 20, fontWeight: 700, color: '#34d399' }}>¥{detail.recharge.totalAmount}</div></div>
+              <div><div style={{ fontSize: 12, color: '#9aa6bf' }}>已确认单数</div><div style={{ fontSize: 20, fontWeight: 700 }}>{detail.recharge.confirmedCount} 笔</div></div>
+              <div><div style={{ fontSize: 12, color: '#9aa6bf' }}>已确认金额</div><div style={{ fontSize: 20, fontWeight: 700, color: '#6ea8ff' }}>¥{detail.recharge.confirmedAmount}</div></div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <b>绑定推广账户（{detail.promotionAccounts.length}）</b>

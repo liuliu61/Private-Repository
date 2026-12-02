@@ -92,8 +92,8 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
     { title: "客户", dataIndex: "customerName" },
     { title: "平台", dataIndex: "platform" },
     { title: "平台账号ID", dataIndex: "platformAccountId" },
-    { title: "累计充值(账户币)", dataIndex: "totalCharge", render: (v: string) => <b style={{ color: "#10b981" }}>¥{v}</b> },
-    { title: "累计退款(账户币)", dataIndex: "totalRefund", render: (v: string) => Number(v) > 0 ? <b style={{ color: "#ef4444" }}>¥{v}</b> : "—" },
+    { title: "累计充值(账户币)", dataIndex: "totalCharge", render: (v: string) => <b style={{ color: "#34d399" }}>¥{v}</b> },
+    { title: "累计退款(账户币)", dataIndex: "totalRefund", render: (v: string) => Number(v) > 0 ? <b style={{ color: "#fb7185" }}>¥{v}</b> : "—" },
     { title: "当前余额(账户币)", dataIndex: "currentBalance", render: (v: string) => <b>¥{v}</b> },
   ];
 
@@ -115,7 +115,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
             const n = Number(v);
             return n < 0
               ? <Tag color="red">欠款 ¥{Math.abs(n).toFixed(2)}</Tag>
-              : <b style={{ color: "#10b981" }}>¥{n.toFixed(2)}</b>;
+              : <b style={{ color: "#34d399" }}>¥{n.toFixed(2)}</b>;
           } },
           { title: "更新时间", dataIndex: "updatedAt", render: (v: string) => v ? new Date(v).toLocaleString("zh-CN") : "—" },
         ]} />
@@ -140,31 +140,31 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {filtered.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "#999" }}>暂无端口数据</div>}
+          {filtered.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "#8b97ae" }}>暂无端口数据</div>}
           {filtered.map((c: PortChannel) => (
             <div key={c.channelName} style={{
               display: "flex", alignItems: "center", gap: 24, padding: "16px 20px",
-              borderRadius: 12, border: c.isPinned ? "1.5px solid #1677ff" : "1px solid #e5e7eb",
+              borderRadius: 12, border: c.isPinned ? "1.5px solid #6ea8ff" : "1px solid rgba(255,255,255,0.12)",
               background: c.isPinned ? "rgba(22, 119, 255, 0.04)" : "#fff",
             }}>
               <div style={{ width: 160, flexShrink: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#1e293b", display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "#e9eefb", display: "flex", alignItems: "center", gap: 6 }}>
                   <BankOutlined /> {c.channelName}
                   {c.isPinned && <Tag color="blue">置顶</Tag>}
                 </div>
               </div>
               <div style={{ flex: 1, display: "flex", gap: 40 }}>
                 <div>
-                  <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>钱包余额（账户币）</div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: "#1677ff" }}>¥{c.currentBalance}</div>
+                  <div style={{ fontSize: 12, color: "#9aa6bf", marginBottom: 4 }}>钱包余额（账户币）</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: "#6ea8ff" }}>¥{c.currentBalance}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>累计充值</div>
-                  <div style={{ fontSize: 15, fontWeight: 600, color: "#10b981" }}>¥{c.totalCharge}</div>
+                  <div style={{ fontSize: 12, color: "#9aa6bf", marginBottom: 4 }}>累计充值</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: "#34d399" }}>¥{c.totalCharge}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>累计退款</div>
-                  <div style={{ fontSize: 15, fontWeight: 600, color: Number(c.totalRefund) > 0 ? "#ef4444" : "#94a3b8" }}>{Number(c.totalRefund) > 0 ? `¥${c.totalRefund}` : "—"}</div>
+                  <div style={{ fontSize: 12, color: "#9aa6bf", marginBottom: 4 }}>累计退款</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: Number(c.totalRefund) > 0 ? "#fb7185" : "#8894ab" }}>{Number(c.totalRefund) > 0 ? `¥${c.totalRefund}` : "—"}</div>
                 </div>
               </div>
               <Space>
@@ -187,9 +187,9 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
                 <div>
                   <Descriptions size="small" bordered column={4}>
                     <Descriptions.Item label="端口名称">{detailChannel.channelName}</Descriptions.Item>
-                    <Descriptions.Item label="钱包余额(账户币)"><b style={{ color: "#1677ff" }}>¥{detailChannel.currentBalance}</b></Descriptions.Item>
-                    <Descriptions.Item label="累计充值(账户币)"><b style={{ color: "#10b981" }}>¥{detailChannel.totalCharge}</b></Descriptions.Item>
-                    <Descriptions.Item label="累计退款(账户币)">{Number(detailChannel.totalRefund) > 0 ? <b style={{ color: "#ef4444" }}>¥{detailChannel.totalRefund}</b> : "—"}</Descriptions.Item>
+                    <Descriptions.Item label="钱包余额(账户币)"><b style={{ color: "#6ea8ff" }}>¥{detailChannel.currentBalance}</b></Descriptions.Item>
+                    <Descriptions.Item label="累计充值(账户币)"><b style={{ color: "#34d399" }}>¥{detailChannel.totalCharge}</b></Descriptions.Item>
+                    <Descriptions.Item label="累计退款(账户币)">{Number(detailChannel.totalRefund) > 0 ? <b style={{ color: "#fb7185" }}>¥{detailChannel.totalRefund}</b> : "—"}</Descriptions.Item>
                     <Descriptions.Item label="置顶状态">{detailChannel.isPinned ? <Tag color="blue">已置顶</Tag> : "未置顶"}</Descriptions.Item>
                     <Descriptions.Item label="绑定推广账户数">{detailAccounts.length} 个</Descriptions.Item>
                     <Descriptions.Item label="打款记录（当前页显示）" span={2}>{detailRecharges.length} 笔</Descriptions.Item>
@@ -201,7 +201,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
             },
             {
               key: "recharges", label: `打款记录（${detailRecharges.length}）`,
-              children: detailLoading ? <div style={{ textAlign: "center", padding: 40, color: "#999" }}>加载中...</div> : detailRecharges.length > 0 ? (
+              children: detailLoading ? <div style={{ textAlign: "center", padding: 40, color: "#8b97ae" }}>加载中...</div> : detailRecharges.length > 0 ? (
                 <Table rowKey="id" size="small" dataSource={detailRecharges} pagination={false} locale={{ emptyText: "暂无记录" }} columns={[
                   { title: "充值单号", dataIndex: "requestNo" },
                   { title: "客户", dataIndex: "customerName", render: (v: string) => v || "—" },
@@ -211,7 +211,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
                   { title: "状态", dataIndex: "status", render: (v: string) => { const m: Record<string, any> = { PENDING: { c: "orange", l: "待处理" }, CONFIRMED: { c: "green", l: "已确认" }, REJECTED: { c: "red", l: "已驳回" } }; return <Tag color={m[v]?.c || "default"}>{m[v]?.l || v}</Tag>; } },
                   { title: "创建时间", dataIndex: "createdAt", render: (v: string) => new Date(v).toLocaleString("zh-CN") },
                 ]} />
-              ) : <div style={{ textAlign: "center", padding: 40, color: "#999" }}>暂无打款记录</div>,
+              ) : <div style={{ textAlign: "center", padding: 40, color: "#8b97ae" }}>暂无打款记录</div>,
             },
           ]} />
         )}

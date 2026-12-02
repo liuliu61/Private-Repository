@@ -272,7 +272,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
     { title: '推广平台', dataIndex: 'platform', key: 'platform', width: 110, render: (v: string) => v ? <Tag color="blue">{v}</Tag> : '-' },
     { title: '平台账号ID', dataIndex: 'platformAccountId', key: 'platformAccountId', width: 130, render: (v: string) => v || '-' },
     { title: '端口名称', key: 'portName', width: 120, render: (_: any, r: PromotionAccount) => r.channelId ? (channels.find(c => c.id === r.channelId)?.name || r.channelName || '-') : (r.channelName || '-') },
-    { title: '累计充值金额', dataIndex: 'currentBalance', key: 'currentBalance', width: 130, render: (v: string) => <b style={{ color: '#1677ff' }}>{v}</b> },
+    { title: '累计充值金额', dataIndex: 'currentBalance', key: 'currentBalance', width: 130, render: (v: string) => <b style={{ color: '#6ea8ff' }}>{v}</b> },
     { title: '状态', dataIndex: 'status', key: 'status', width: 80, render: (v: string) => { const m = statusMeta[v as keyof typeof statusMeta]; return <Tag color={m?.color || 'default'}>{m?.label || v}</Tag>; } },
     { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: (v: string) => new Date(v).toLocaleString('zh-CN') },
     {
@@ -295,7 +295,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
       const map: Record<string, string> = { CUSTOMER_CREDIT: '账户充值', MANUAL_ADJUST: '手工调整', WALLET_OPEN: '期初余额', FINANCIAL_ADJUST: '财务调整' };
       return map[v] || v;
     }},
-    { title: '变动金额(元)', dataIndex: 'changeAmount', key: 'changeAmount', width: 140, render: (v: string) => <span style={{ color: v.startsWith('-') ? '#ef4444' : '#10b981', fontWeight: 600, fontSize: 15 }}>{v.startsWith('-') ? v : `+${v}`}</span> },
+    { title: '变动金额(元)', dataIndex: 'changeAmount', key: 'changeAmount', width: 140, render: (v: string) => <span style={{ color: v.startsWith('-') ? '#fb7185' : '#34d399', fontWeight: 600, fontSize: 15 }}>{v.startsWith('-') ? v : `+${v}`}</span> },
     { title: '完成时间', dataIndex: 'occurredAt', key: 'occurredAt', width: 180, render: (v: string) => new Date(v).toLocaleString('zh-CN') },
     { title: '备注', dataIndex: 'remark', key: 'remark', render: (v: string) => v || '-' },
   ];
@@ -317,7 +317,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
         }
       >
         {!selectedCustomer ? (
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>请先选择客户查看推广账户</div>
+          <div style={{ textAlign: 'center', padding: '60px 0', color: '#8b97ae' }}>请先选择客户查看推广账户</div>
         ) : (
           <div>
             <Space style={{ marginBottom: 12 }} wrap>
@@ -504,7 +504,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
 
       {/* 批量编辑弹窗 */}
       <Modal title={`批量编辑（已选 ${selectedRowKeys.length} 个账户）`} open={batchModalOpen} onCancel={() => setBatchModalOpen(false)} onOk={() => batchForm.submit()} width={560} okText="批量保存" cancelText="取消">
-        <div style={{ marginBottom: 12, color: '#64748b', fontSize: 13 }}>未填写的字段保持原值不变</div>
+        <div style={{ marginBottom: 12, color: '#9aa6bf', fontSize: 13 }}>未填写的字段保持原值不变</div>
         <Form form={batchForm} layout="vertical" onFinish={handleBatch}>
           <Form.Item name="accountName" label="账户名称（统一修改）">
             <Input placeholder="留空则不修改" />
@@ -566,7 +566,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
                   <Descriptions.Item label="客户返点(对公)">{currentAccount.customerRebatePublic != null ? `${currentAccount.customerRebatePublic}%` : '-'}</Descriptions.Item>
                   <Descriptions.Item label="客户返点(对私)">{currentAccount.customerRebatePrivate != null ? `${currentAccount.customerRebatePrivate}%` : '-'}</Descriptions.Item>
                   <Descriptions.Item label="单位">{currentAccount.unit === 'ACCOUNT_CREDIT' ? '账户币' : currentAccount.unit}</Descriptions.Item>
-                  <Descriptions.Item label="累计充值金额"><b style={{ color: '#1677ff', fontSize: 16 }}>{currentAccount.currentBalance}</b></Descriptions.Item>
+                  <Descriptions.Item label="累计充值金额"><b style={{ color: '#6ea8ff', fontSize: 16 }}>{currentAccount.currentBalance}</b></Descriptions.Item>
                   <Descriptions.Item label="状态"><Tag color={currentAccount.status === 'ACTIVE' ? 'green' : 'default'}>{currentAccount.status === 'ACTIVE' ? '正常' : '停用'}</Tag></Descriptions.Item>
                   <Descriptions.Item label="创建时间">{new Date(currentAccount.createdAt).toLocaleString('zh-CN')}</Descriptions.Item>
                 </Descriptions>
@@ -577,7 +577,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
               children: transactions.length > 0 ? (
                 <Table rowKey="id" dataSource={transactions} columns={txColumns} size="small" scroll={{ x: 1000 }} pagination={{ pageSize: 10 }} />
               ) : (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>暂无交易记录</div>
+                <div style={{ textAlign: 'center', padding: '40px 0', color: '#8b97ae' }}>暂无交易记录</div>
               ),
             },
           ]} />
@@ -596,12 +596,12 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
             <div style={{ background: 'rgba(99, 102, 241, 0.08)', borderRadius: 12, padding: '16px 20px', marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>推广账户</div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: '#1e293b' }}>{currentAccount.accountName}</div>
+                  <div style={{ fontSize: 12, color: '#9aa6bf', marginBottom: 4 }}>推广账户</div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: '#e9eefb' }}>{currentAccount.accountName}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>累计充值金额(账户币)</div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: '#6366f1' }}>{currentAccount.currentBalance}</div>
+                  <div style={{ fontSize: 12, color: '#9aa6bf', marginBottom: 4 }}>累计充值金额(账户币)</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#8fb4ff' }}>{currentAccount.currentBalance}</div>
                 </div>
               </div>
             </div>
@@ -722,7 +722,7 @@ function RechargeFormContent({ form, account, token, wallets, channels, onFinish
         <Row gutter={16}>
           <Col span={8}>
             <Form.Item name="costRebate" label="成本返点(%)" rules={[{ required: true, message: '请输入成本返点' }]}>
-              <Input type="number" step="0.01" placeholder="选择端口后自动带入" addonAfter={channelName && paymentNature ? <span style={{ color: paymentNature === 'PUBLIC' ? '#1677ff' : '#fa8c16', fontSize: 12 }}>{paymentNature === 'PUBLIC' ? '对公政策' : '对私政策'}</span> : undefined} />
+              <Input type="number" step="0.01" placeholder="选择端口后自动带入" addonAfter={channelName && paymentNature ? <span style={{ color: paymentNature === 'PUBLIC' ? '#6ea8ff' : '#fbbf24', fontSize: 12 }}>{paymentNature === 'PUBLIC' ? '对公政策' : '对私政策'}</span> : undefined} />
             </Form.Item>
           </Col>
           <Col span={8}>
@@ -739,7 +739,7 @@ function RechargeFormContent({ form, account, token, wallets, channels, onFinish
         <Row gutter={16}>
           <Col span={8}>
             <Form.Item label="利润">
-              <Input value={profit.toFixed(2)} disabled style={{ color: profit >= 0 ? '#52c41a' : '#ff4d4f', fontWeight: 'bold' }} />
+              <Input value={profit.toFixed(2)} disabled style={{ color: profit >= 0 ? '#34d399' : '#fb7185', fontWeight: 'bold' }} />
             </Form.Item>
           </Col>
           <Col span={16}>

@@ -52,7 +52,7 @@ function ColumnConfigModal({ open, columns, loading, onCancel, onSave, onReset }
     <Modal title="自定义表头" open={open} onCancel={onCancel} width={500} footer={[<Button key="reset" onClick={onReset} disabled={loading}>恢复默认</Button>, <Button key="cancel" onClick={onCancel}>取消</Button>, <Button key="save" type="primary" loading={loading} onClick={() => onSave(localColumns)} disabled={visibleCount === 0}>保存</Button>]}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Typography.Text type="secondary">已选 {visibleCount}/{localColumns.length} 列</Typography.Text>
-        <div style={{ maxHeight: 400, overflowY: 'auto', border: '1px solid #f0f0f0', borderRadius: 8, padding: 12 }}>
+        <div style={{ maxHeight: 400, overflowY: 'auto', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 8, padding: 12 }}>
           {localColumns.map((col) => (<div key={col.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 0' }}><Checkbox checked={col.visible} onChange={() => toggleColumn(col.key)}>{col.title}</Checkbox>{col.fixed && <Typography.Text type="secondary" style={{ fontSize: 12 }}>[{col.fixed === 'left' ? '固定左' : '固定右'}]</Typography.Text>}</div>))}
         </div>
         {visibleCount === 0 && <Typography.Text type="danger">至少需要显示一列</Typography.Text>}

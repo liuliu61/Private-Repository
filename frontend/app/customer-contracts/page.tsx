@@ -136,13 +136,13 @@ export default function CustomerContractsPage() {
     { title: '客户', key: 'customer', width: 120, render: (_: any, r: any) => r.customer?.name || '-' },
     { title: '金额', key: 'amount', width: 120, render: (_: any, r: any) => <Typography.Text>¥{Number(r.amount).toLocaleString()}</Typography.Text> },
     { title: '有效期', key: 'period', width: 210, render: (_: any, r: any) => (
-        <span className="text-sm" style={{ color: '#64748b' }}>
+        <span className="text-sm" style={{ color: '#9aa6bf' }}>
           {r.effectiveDate ? dayjs(String(r.effectiveDate)).format('YYYY年MM月DD日') : '-'} ~ {r.expiryDate ? dayjs(String(r.expiryDate)).format('YYYY年MM月DD日') : '-'}
         </span>
       ) },
     { title: '剩余天数', key: 'days', width: 110, render: (_: any, r: any) => {
         const days = daysUntil(r.expiryDate);
-        if (days === null || r.status === 'EXPIRED' || r.status === 'TERMINATED') return <span style={{ color: '#94a3b8' }}>-</span>;
+        if (days === null || r.status === 'EXPIRED' || r.status === 'TERMINATED') return <span style={{ color: '#8894ab' }}>-</span>;
         const urgent = days <= 7;
         return <Tag color={urgent ? 'red' : days <= 30 ? 'orange' : 'green'}>{days > 0 ? `剩余 ${days} 天` : '已过期'}</Tag>;
       } },
@@ -199,7 +199,7 @@ export default function CustomerContractsPage() {
             placeholder="搜索合同名称"
             allowClear
             style={{ width: 260 }}
-            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            prefix={<SearchOutlined style={{ color: '#8894ab' }} />}
             value={filter.keyword}
             onChange={(e) => setFilter({ ...filter, keyword: e.target.value })}
             onSearch={loadContracts}
@@ -271,7 +271,7 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
 
   const renderDate = (key: 'signDate' | 'effectiveDate' | 'expiryDate', label: string) => (
     <div>
-      <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>{label}</label>
+      <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>{label}</label>
       <DatePicker
         style={{ width: '100%' }}
         format="YYYY年MM月DD日"
@@ -287,7 +287,7 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>客户 *</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>客户 *</label>
           <Select
             style={{ width: '100%' }}
             placeholder="请选择客户"
@@ -300,20 +300,20 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>合同名称 *</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>合同名称 *</label>
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="请输入合同名称" required />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>甲方</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>甲方</label>
           <Input value={form.partyA || ''} onChange={(e) => setForm({ ...form, partyA: e.target.value })} placeholder="甲方" />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>乙方</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>乙方</label>
           <Input value={form.partyB || ''} onChange={(e) => setForm({ ...form, partyB: e.target.value })} placeholder="乙方" />
         </div>
         {renderDate('signDate', '签约日期')}
         <div>
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>合同金额</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>合同金额</label>
           <InputNumber
             style={{ width: '100%' }}
             min={0}
@@ -327,14 +327,14 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
         {renderDate('effectiveDate', '生效日期')}
         {renderDate('expiryDate', '到期日期')}
         <div className="col-span-2">
-          <label className="block text-sm font-medium mb-1.5" style={{ color: '#475569' }}>备注</label>
+          <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>备注</label>
           <Input.TextArea rows={3} value={form.remark || ''} onChange={(e) => setForm({ ...form, remark: e.target.value })} placeholder="备注说明" />
         </div>
       </div>
 
       {contractId ? (
         <div className="mt-5 border-t pt-4">
-          <label className="block text-sm font-medium mb-2" style={{ color: '#475569' }}>合同附件</label>
+          <label className="block text-sm font-medium mb-2" style={{ color: '#b7c2d6' }}>合同附件</label>
           <Upload
             name="file"
             multiple
@@ -392,7 +392,7 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
           )}
         </div>
       ) : (
-        <div className="mt-5 border-t pt-4 text-sm" style={{ color: '#94a3b8' }}>
+        <div className="mt-5 border-t pt-4 text-sm" style={{ color: '#8894ab' }}>
           保存合同后可上传附件
         </div>
       )}

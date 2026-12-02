@@ -225,7 +225,7 @@ export default function PolicyChangePanel({ token, customers, perm, onError }: {
           <Button type="link" size="small" onClick={() => showDetail(row)}>详情</Button>
           {row.status === 'PENDING' && canApprove && (
             <>
-              <Button type="link" size="small" style={{ color: '#52c41a' }} onClick={() => { setCurrent(row); setApproveOpen(true); }}>通过</Button>
+              <Button type="link" size="small" style={{ color: '#34d399' }} onClick={() => { setCurrent(row); setApproveOpen(true); }}>通过</Button>
               <Button type="link" size="small" danger onClick={() => { setCurrent(row); setRejectOpen(true); }}>驳回</Button>
             </>
           )}

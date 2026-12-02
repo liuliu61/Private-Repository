@@ -114,7 +114,7 @@ export default function AccountPanel({ token, onError }: {
     { title: '账户编码', dataIndex: 'accountCode', width: 160, render: (v: string) => v || '-' },
     { title: '账户类型', dataIndex: 'accountType', width: 120, render: (v: string) => accountTypeLabel[v] || v },
     { title: '期初余额', dataIndex: 'openingBalance', width: 130, render: (v: string) => <b>¥{v}</b> },
-    { title: '当前余额', dataIndex: 'currentBalance', width: 130, render: (v: string) => <b style={{ color: '#1677ff' }}>¥{v}</b> },
+    { title: '当前余额', dataIndex: 'currentBalance', width: 130, render: (v: string) => <b style={{ color: '#6ea8ff' }}>¥{v}</b> },
     { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => { const m = statusMeta[v as keyof typeof statusMeta]; return <Tag color={m?.color || 'default'}>{m?.label || v}</Tag>; } },
     { title: '创建时间', dataIndex: 'createdAt', width: 170, render: (v: string) => new Date(v).toLocaleString('zh-CN') },
     {

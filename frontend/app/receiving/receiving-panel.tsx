@@ -100,7 +100,7 @@ export default function ReceivingPanel({ token, customers, perm, onError }: { to
 
   function renderScreenshotUpload(value: string | undefined, setter: (url: string) => void, inputRef: React.RefObject<HTMLInputElement | null>) {
     return <Space direction="vertical" size={4} style={{ width: '100%' }}>
-      {value && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><img src={value} alt="回款截图" style={{ maxWidth: 140, maxHeight: 90, borderRadius: 6, border: '1px solid #e5e7eb', objectFit: 'contain', cursor: 'pointer' }} onClick={() => setScreenshotView(value)} /><Button size="small" type="link" onClick={() => setter('')}>移除</Button></div>}
+      {value && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><img src={value} alt="回款截图" style={{ maxWidth: 140, maxHeight: 90, borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', objectFit: 'contain', cursor: 'pointer' }} onClick={() => setScreenshotView(value)} /><Button size="small" type="link" onClick={() => setter('')}>移除</Button></div>}
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style={{ display: 'none' }} onChange={(e) => void handleUpload(e, setter)} />
       <Button size="small" icon={<UploadOutlined />} loading={uploading} onClick={() => inputRef.current?.click()}>{value ? '重新上传' : '上传回款截图'}</Button>
     </Space>;
@@ -255,8 +255,8 @@ export default function ReceivingPanel({ token, customers, perm, onError }: { to
     { title: <span style={{ whiteSpace: 'nowrap' }}>客户姓名</span>, dataIndex: 'customerName', width: 160, ellipsis: true },
     { title: <span style={{ whiteSpace: 'nowrap' }}>群号</span>, dataIndex: 'groupNo', width: 110 },
     { title: <span style={{ whiteSpace: 'nowrap' }}>总回款金额</span>, dataIndex: 'total', width: 130, render: (v: string) => <b>{v}</b> },
-    { title: <span style={{ whiteSpace: 'nowrap' }}>已回款金额</span>, dataIndex: 'paid', width: 130, render: (v: string) => <span style={{ color: '#10b981' }}>{v}</span> },
-    { title: <span style={{ whiteSpace: 'nowrap' }}>未回款金额</span>, dataIndex: 'unpaid', width: 130, render: (v: string) => <span style={{ color: '#ef4444' }}>{v}</span> },
+    { title: <span style={{ whiteSpace: 'nowrap' }}>已回款金额</span>, dataIndex: 'paid', width: 130, render: (v: string) => <span style={{ color: '#34d399' }}>{v}</span> },
+    { title: <span style={{ whiteSpace: 'nowrap' }}>未回款金额</span>, dataIndex: 'unpaid', width: 130, render: (v: string) => <span style={{ color: '#fb7185' }}>{v}</span> },
     { title: <span style={{ whiteSpace: 'nowrap' }}>明细笔数</span>, dataIndex: 'count', width: 100, render: (v: number) => <Tag>{v}</Tag> },
   ];
 

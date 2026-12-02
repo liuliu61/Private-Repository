@@ -192,7 +192,7 @@ async function loadWalletTx(t: string, walletId: string) {
                     <Table rowKey="id" size="small" loading={loading} pagination={false} dataSource={transactions} locale={{ emptyText: '暂无流水' }} columns={[
                       { title: '类型', dataIndex: 'businessTypeLabel' },
                       { title: '资金类型', dataIndex: 'fundTypeLabel', render: (v: string) => <Tag color={v === '对公' ? 'blue' : 'green'}>{v}</Tag> },
-                      { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#ef4444' : '#22c55e' }}>{v}</b> },
+                      { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#fb7185' : '#34d399' }}>{v}</b> },
                       { title: '余额', dataIndex: 'balanceAfter' },
                       { title: '业务单号', dataIndex: 'businessNo' },
                       { title: '时间', dataIndex: 'occurredAt', render: (v: string) => new Date(v).toLocaleString('zh-CN') },
@@ -280,7 +280,7 @@ async function loadWalletTx(t: string, walletId: string) {
                   <div>户名：{rechargeAccounts.public.accountName || '—'}</div>
                   <div>开户行：{rechargeAccounts.public.bankName || '—'}</div>
                   <div>账号：{rechargeAccounts.public.accountNo || '—'}</div>
-                  {rechargeAccounts.public.remark && <div style={{ color: '#94a3b8', fontSize: 12 }}>{rechargeAccounts.public.remark}</div>}
+                  {rechargeAccounts.public.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{rechargeAccounts.public.remark}</div>}
                 </Space>
               ) : <Typography.Text type="secondary">暂未配置</Typography.Text>}
             </Card>
@@ -292,7 +292,7 @@ async function loadWalletTx(t: string, walletId: string) {
                   <div>户名：{rechargeAccounts.private.accountName || '—'}</div>
                   <div>开户行：{rechargeAccounts.private.bankName || '—'}</div>
                   <div>账号：{rechargeAccounts.private.accountNo || '—'}</div>
-                  {rechargeAccounts.private.remark && <div style={{ color: '#94a3b8', fontSize: 12 }}>{rechargeAccounts.private.remark}</div>}
+                  {rechargeAccounts.private.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{rechargeAccounts.private.remark}</div>}
                 </Space>
               ) : <Typography.Text type="secondary">暂未配置</Typography.Text>}
             </Card>
@@ -324,7 +324,7 @@ async function loadWalletTx(t: string, walletId: string) {
             </Form>
           </Col>
           <Col span={11}>
-            <Card title="现金换算到账币" size="small" style={{ background: '#fafafa', height: '100%' }}>
+            <Card title="现金换算到账币" size="small" style={{ background: 'rgba(255,255,255,0.04)', height: '100%' }}>
               <div style={{ marginBottom: 8 }}>当前返点比例：{watchFund ? <Tag color="blue">{rebateRate}%</Tag> : <Tag>请先选择资金类型</Tag>}</div>
               <div style={{ marginBottom: 8 }}>
                 <div style={{ marginBottom: 4 }}>客户打款现金(元)</div>
@@ -332,8 +332,8 @@ async function loadWalletTx(t: string, walletId: string) {
               </div>
               <div style={{ marginBottom: 12 }}>
                 <div style={{ marginBottom: 4 }}>到账广告币(元)</div>
-                <div style={{ fontSize: 22, fontWeight: 600, color: '#1677ff' }}>{watchFund ? `¥${calcArrived.toFixed(2)}` : '—'}</div>
-                <div style={{ fontSize: 12, color: '#999' }}>到账 = 现金 × (1 + 返点%)</div>
+                <div style={{ fontSize: 22, fontWeight: 600, color: '#6ea8ff' }}>{watchFund ? `¥${calcArrived.toFixed(2)}` : '—'}</div>
+                <div style={{ fontSize: 12, color: '#8b97ae' }}>到账 = 现金 × (1 + 返点%)</div>
               </div>
               <Button size="small" type="primary" disabled={!watchFund || calcArrived <= 0} onClick={() => form.setFieldValue('amount', Math.round(calcArrived * 100) / 100)}>填入到账金额</Button>
             </Card>
@@ -348,21 +348,21 @@ async function loadWalletTx(t: string, walletId: string) {
             <Select placeholder="请选择推广账户" options={accounts.filter((a: any) => a.status === 'ACTIVE').map((a: any) => ({ value: a.id, label: `${a.accountName}（${a.platformAccountId || '无ID'}）` }))} />
           </Form.Item>
           {refundAccountId && (
-            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 8, fontSize: 13 }}>
+            <div style={{ marginBottom: 12, padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, fontSize: 13 }}>
               已选账户：{refundAccount?.accountName}（{refundAccount?.platformAccountId || '无ID'}）
             </div>
           )}
           <Form.Item name="amount" label="退款金额（账户币）">
             <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder={refundFull ? '已选择全退' : '选填；留空表示申请全部退款（全退）'} prefix="¥" disabled={refundFull} onClick={() => refundFull && setRefundFull(false)} onChange={() => refundFull && setRefundFull(false)} />
           </Form.Item>
-          {refundFull && <div style={{ marginBottom: 8, fontSize: 13, color: '#d4380d' }}>已选择全部退款，点击上方输入框可取消，随后点“提交退款申请”确认</div>}
+          {refundFull && <div style={{ marginBottom: 8, fontSize: 13, color: '#fb7185' }}>已选择全部退款，点击上方输入框可取消，随后点“提交退款申请”确认</div>}
           <Form.Item name="fundType" label="退回资金类型" rules={[{ required: true, message: '请选择资金类型' }]}>
             <Radio.Group>
               <Radio value="PUBLIC">对公</Radio>
               <Radio value="PRIVATE">对私</Radio>
             </Radio.Group>
           </Form.Item>
-          <Form.Item label={<span style={{ color: '#8b8ea8' }}>快捷操作</span>}>
+          <Form.Item label={<span style={{ color: '#8b97ae' }}>快捷操作</span>}>
             <Button size="small" type="dashed" icon={<RollbackOutlined />} onClick={() => { refundForm.setFieldsValue({ amount: 0 }); setRefundFull(true); }}>全退</Button>
           </Form.Item>
           <Form.Item name="remark" label="备注">
@@ -375,7 +375,7 @@ async function loadWalletTx(t: string, walletId: string) {
       <Modal title={`账户流水：${accounts.find((a: any) => a.id === accountTxAccount)?.accountName || ''}`} open={txModalOpen} onCancel={() => setTxModalOpen(false)} footer={null} width={760}>
         <Table rowKey="id" size="small" pagination={false} dataSource={accountTx} locale={{ emptyText: '暂无流水' }} columns={[
           { title: '交易单号', dataIndex: 'transactionNo' },
-          { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#ef4444' : '#22c55e' }}>{v}</b> },
+          { title: '变动金额', dataIndex: 'changeAmount', render: (v: string) => <b style={{ color: v.startsWith('-') ? '#fb7185' : '#34d399' }}>{v}</b> },
           { title: '客户返点', dataIndex: 'customerRebate', render: (v: string) => v ? `${v}%` : '—' },
           { title: '实打金额', dataIndex: 'remitAmount', render: (v: string) => v || '—' },
           { title: '时间', dataIndex: 'occurredAt', render: (v: string) => new Date(v).toLocaleString('zh-CN') },
@@ -406,7 +406,7 @@ function CustomerLogin({ onLogin }: { onLogin: (token: string) => void }) {
         <Card className="portal-login-card" variant="borderless">
           <div className="portal-login-logo">财</div>
           <Typography.Title level={3} style={{ textAlign: 'center', marginBottom: 4 }}>客户自助中心</Typography.Title>
-          <p style={{ textAlign: 'center', color: '#8b8ea8', marginTop: 0 }}>钱包 · 推广账户 · 充值申请 · 发票</p>
+          <p style={{ textAlign: 'center', color: '#8b97ae', marginTop: 0 }}>钱包 · 推广账户 · 充值申请 · 发票</p>
           <Form layout="vertical" size="large" onFinish={submit} requiredMark={false}>
             <Form.Item name="username" rules={[{ required: true, message: '请输入账号' }]}><Input prefix={<UserOutlined />} placeholder="请输入账号" /></Form.Item>
             <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}><Input.Password prefix={<LockOutlined />} placeholder="请输入密码" /></Form.Item>
@@ -419,17 +419,24 @@ function CustomerLogin({ onLogin }: { onLogin: (token: string) => void }) {
 }
 
 const portalCss = `
-.portal-shell { min-height: 100vh; background: linear-gradient(135deg, #e0e7ff 0%, #f0f4ff 25%, #fdf2f8 50%, #ecfeff 75%, #f0fdf4 100%); }
-.portal-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: rgba(255,255,255,0.72); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.8); box-shadow: 0 8px 32px rgba(31,38,135,0.08); position: sticky; top: 0; z-index: 10; }
+.portal-shell { min-height: 100vh; background: transparent; color: #e9eefb; }
+.portal-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: rgba(255,255,255,0.05); backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%); border-bottom: 1px solid rgba(255,255,255,0.09); box-shadow: 0 8px 32px rgba(2,6,20,0.4); position: sticky; top: 0; z-index: 10; }
 .portal-brand { display: flex; align-items: center; gap: 12px; }
-.portal-logo, .portal-login-logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(102,126,234,0.4); }
-.portal-title { font-size: 18px; font-weight: 700; color: #4338ca; }
-.portal-sub { font-size: 11px; letter-spacing: 2px; color: #a5a8c0; }
-.portal-user { display: flex; align-items: center; gap: 14px; color: #4b4e6d; }
+.portal-logo, .portal-login-logo { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #4f7dff 0%, #8b5cf6 100%); color: #fff; font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(79,125,255,0.5), inset 2px 2px 2px rgba(255,255,255,0.45); }
+.portal-title { font-size: 18px; font-weight: 700; color: #ffffff; }
+.portal-sub { font-size: 11px; letter-spacing: 2px; color: #6b778f; }
+.portal-user { display: flex; align-items: center; gap: 14px; color: #b7c2d6; }
 .portal-body { padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
-.portal-card { border: 1px solid rgba(255,255,255,0.8) !important; background: rgba(255,255,255,0.68) !important; backdrop-filter: blur(20px) !important; box-shadow: 0 8px 32px rgba(31,38,135,0.08) !important; border-radius: 16px !important; }
+.portal-card { border: 1px solid rgba(255,255,255,0.11) !important; background: rgba(255,255,255,0.055) !important; backdrop-filter: blur(24px) saturate(165%) !important; -webkit-backdrop-filter: blur(24px) saturate(165%) !important; box-shadow: inset 2px 2px 2px rgba(255,255,255,0.2), inset -2px -2px 2px rgba(255,255,255,0.06), 0 18px 48px rgba(2,6,20,0.45) !important; border-radius: 22px !important; }
 .portal-main { margin-top: 16px; }
 .portal-login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-.portal-login-card { width: 380px; max-width: 100%; border-radius: 20px !important; background: rgba(255,255,255,0.72) !important; backdrop-filter: blur(24px) !important; border: 1px solid rgba(255,255,255,0.85) !important; box-shadow: 0 16px 48px rgba(31,38,135,0.14) !important; padding: 8px 12px; }
-.portal-login-logo { width: 56px; height: 56px; font-size: 26px; margin: 8px auto 12px; }
+.portal-login-card { width: 380px; max-width: 100%; border-radius: 26px !important; background: rgba(255,255,255,0.06) !important; backdrop-filter: blur(30px) saturate(175%) !important; -webkit-backdrop-filter: blur(30px) saturate(175%) !important; border: 1px solid rgba(255,255,255,0.14) !important; box-shadow: inset 2px 2px 3px rgba(255,255,255,0.24), 0 30px 80px rgba(2,6,20,0.6) !important; padding: 8px 12px; }
+.portal-login-logo { width: 56px; height: 56px; font-size: 26px; margin: 8px auto 12px; border-radius: 18px; }
+.portal-login-card .ant-card-body { padding: 18px 12px 10px; }
+.portal-login-card .ant-typography { color: #ffffff !important; margin-bottom: 6px; }
+.portal-login-card p { margin: 0 0 20px; font-size: 13px; }
+.portal-login-card .ant-form-item { margin-bottom: 16px; }
+.portal-login-card .ant-form-item:last-of-type { margin-bottom: 20px; }
+.portal-login-card .ant-btn-primary { height: 44px; border-radius: 13px; font-weight: 600; letter-spacing: 1px; }
+
 `;
