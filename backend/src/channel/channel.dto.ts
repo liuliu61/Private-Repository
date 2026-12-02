@@ -26,4 +26,5 @@ export class ChannelQueryDto {
   @IsOptional() @IsString() platform?: string;
   @IsOptional() @IsString() status?: string;
   @IsOptional() @IsString() keyword?: string;
+  @IsOptional() @IsString() organizationId?: string;
 }

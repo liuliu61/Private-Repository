@@ -7,20 +7,12 @@ import { CreateChannelDto, UpdateChannelDto, ChannelQueryDto } from './channel.d
 export class ChannelService {
   constructor(private prisma: PrismaService, private readonly scope: AccessScopeService) {}
 
-  private async getOrgId(context: AccessContext): Promise<string> {
-    const orgIds = await this.scope.getOrganizationIds(context);
-    let orgId = orgIds?.[0];
-    // 超级管理员可能没有关联组织，自动取第一个可用组织
-    if (!orgId && this.scope.isSuperAdmin(context)) {
-      const firstOrg = await this.prisma.organization.findFirst({ where: { status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
-      if (firstOrg) orgId = firstOrg.id;
-    }
-    if (!orgId) throw new BadRequestException('无法确定所属组织');
-    return orgId;
+  private getOrgId(context: AccessContext, requested?: string): Promise<string> {
+    return this.scope.resolveOrganizationId(context, requested);
   }
 
   async list(query: ChannelQueryDto, context: AccessContext) {
-    const orgId = await this.getOrgId(context);
+    const orgId = await this.getOrgId(context, query.organizationId);
     const page = query.page || 1;
     const pageSize = query.pageSize || 50;
     const where: any = { organizationId: orgId };
@@ -37,8 +29,8 @@ export class ChannelService {
     return { items, total, page, pageSize };
   }
 
-  async listAll(context: AccessContext) {
-    const orgId = await this.getOrgId(context);
+  async listAll(context: AccessContext, organizationId?: string) {
+    const orgId = await this.getOrgId(context, organizationId);
     return this.prisma.channel.findMany({ where: { organizationId: orgId, status: 'ACTIVE' }, orderBy: { name: 'asc' } });
   }
 

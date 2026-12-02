@@ -100,7 +100,7 @@ export class CustomerRebatePolicyService {
       }))),
       { customerId, subjectId: query.subjectId, accountId: query.accountId, at },
     );
-    if (!candidate) this.throwNotFound();
+    if (!candidate) return { empty: true, customerId, customerName: customer.name } as any;
     return { ...candidate, customerName: customer.name, rate: candidate.rate.toFixed(4) };
   }
 

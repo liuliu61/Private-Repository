@@ -591,3 +591,94 @@ html[data-theme='light'] .login-card .ant-input-password .ant-input {
   box-shadow: none !important;
   border-radius: 12px !important;
 }
+
+/* 浅色模式：主题菜单加深底，避免表格透字 */
+html[data-theme='light'] .theme-popover .ant-popover-inner {
+  background: rgba(255, 255, 255, 0.985) !important;
+  box-shadow:
+    inset 2px 2px 2px rgba(255, 255, 255, 1),
+    0 24px 60px rgba(56, 88, 140, 0.22) !important;
+}
+
+/* ---------- 修复项：浮层玻璃感 / 纯白底 ---------- */
+.theme-popover .ant-popover-inner {
+  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+}
+html[data-theme='light'] .theme-popover .ant-popover-inner {
+  background: rgba(255, 255, 255, 0.995) !important;
+}
+
+/* 跟随系统：半深半浅缩略图 */
+.theme-chip--auto {
+  background: linear-gradient(100deg, #121b2c 0%, #1b2840 49%, #f4f8ff 50%, #e6effc 100%);
+}
+.theme-chip--auto i:nth-child(1) { width: 14px; height: 14px; left: 4px; top: 6px; background: rgba(215, 165, 105, 0.75); }
+.theme-chip--auto i:nth-child(2) { width: 15px; height: 15px; right: 4px; bottom: 4px; background: rgba(92, 178, 255, 0.75); }
+.theme-chip--auto i:nth-child(3) { display: none; }
+
+/* ---------- 深色三主题：表单占位 / 禁用态 / 分割线对比度 ---------- */
+html[data-theme='grid'] .ant-input::placeholder,
+html[data-theme='aurora'] .ant-input::placeholder,
+html[data-theme='prism'] .ant-input::placeholder,
+html[data-theme='grid'] .ant-select-selection-placeholder,
+html[data-theme='aurora'] .ant-select-selection-placeholder,
+html[data-theme='prism'] .ant-select-selection-placeholder {
+  color: rgba(201, 214, 236, 0.62) !important;
+}
+html[data-theme='grid'] .ant-btn[disabled],
+html[data-theme='aurora'] .ant-btn[disabled],
+html[data-theme='prism'] .ant-btn[disabled] {
+  color: rgba(201, 214, 236, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+html[data-theme='prism'] .ant-divider,
+html[data-theme='aurora'] .ant-divider {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme='prism'] .text-gray-400,
+html[data-theme='aurora'] .text-gray-400 {
+  color: var(--text-2) !important;
+}
+
+/* ---------- 打印：强制白底深字，避免浅色主题打印不可读 ---------- */
+@media print {
+  html[data-theme] body,
+  html[data-theme] .admin-shell,
+  html[data-theme] .admin-content,
+  html[data-theme] .ant-card,
+  html[data-theme] .ant-table,
+  html[data-theme] .ant-table-cell,
+  html[data-theme] .ant-modal-content {
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .lg-backdrop, .ant-layout-sider, .admin-header, .theme-trigger, .org-switcher { display: none !important; }
+  html[data-theme] .ant-table-thead > tr > th {
+    background: #f3f4f6 !important;
+    color: #111827 !important;
+  }
+  html[data-theme] .ant-table-tbody > tr > td,
+  html[data-theme] .ant-typography,
+  html[data-theme] .ant-statistic-content {
+    color: #111827 !important;
+    background: transparent !important;
+  }
+}
+
+/* 顶部工具区：避免中文标签被挤成竖排 */
+.admin-header .ant-space { flex-wrap: nowrap; }
+.admin-header .theme-trigger__label,
+.org-switcher { white-space: nowrap; }
+.admin-header .ant-select-selection-item { white-space: nowrap; }
+
+/* 棱镜：顶栏与侧栏压一层深底，避免金色光斑把导航染成土黄 */
+html[data-theme='prism'] .admin-header {
+  background: linear-gradient(180deg, rgba(10, 14, 26, 0.62), rgba(10, 14, 26, 0.34)) !important;
+}
+html[data-theme='prism'] .admin-shell > .ant-layout-sider {
+  background: linear-gradient(180deg, rgba(8, 12, 22, 0.6), rgba(8, 12, 22, 0.38)) !important;
+}
+html[data-theme='prism'] .system-brand { background: transparent !important; }

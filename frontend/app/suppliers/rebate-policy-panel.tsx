@@ -34,7 +34,7 @@ export default function SupplierRebatePolicyPanel({ token, suppliers, onError }:
     try {
       const result = await apiRequest<{ items: Policy[] }>(`/suppliers/${id}/rebate-policies?page=1&pageSize=100`, token);
       setPolicies(result.items);
-      try { setCurrent(await apiRequest<Policy>(`/suppliers/${id}/rebate-policy`, token)); } catch { setCurrent(null); }
+      try { const p = await apiRequest<Policy & { empty?: boolean }>(`/suppliers/${id}/rebate-policy`, token); setCurrent(p && !p.empty ? p : null); } catch { setCurrent(null); }
     } catch (error) { onError(error instanceof Error ? error.message : '成本返点政策查询失败'); }
     finally { setLoading(false); }
   }

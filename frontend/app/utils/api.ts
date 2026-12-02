@@ -30,6 +30,7 @@ export async function apiRequest<T = any>(
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(getOrgId() ? { 'x-organization-id': getOrgId() } : {}),
       ...(fetchOptions.headers || {}),
     },
   });
@@ -58,6 +59,19 @@ export async function apiRequest<T = any>(
   }
 
   return res.json();
+}
+
+const ORG_KEY = 'af-org';
+
+/** 当前选中的组织 ID（多组织时由 OrgSwitcher 写入） */
+export function getOrgId(): string {
+  if (typeof window === 'undefined') return '';
+  return localStorage.getItem(ORG_KEY) || '';
+}
+
+export function setOrgId(id: string): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(ORG_KEY, id);
 }
 
 /**

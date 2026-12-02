@@ -13,7 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var t=localStorage.getItem('af-theme');if(['grid','aurora','prism','light'].indexOf(t)<0)t='grid';document.documentElement.dataset.theme=t;}catch(e){}})();",
+              "(function(){try{var t=localStorage.getItem('af-theme');if(['grid','aurora','prism','light','auto'].indexOf(t)<0)t='grid';if(t==='auto'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'grid';}document.documentElement.dataset.theme=t;}catch(e){}})();",
           }}
         />
       </head>

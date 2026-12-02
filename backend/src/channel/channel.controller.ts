@@ -20,8 +20,8 @@ export class ChannelController {
   }
 
   @Get('all')
-  listAll(@Req() r: AuthenticatedRequest) {
-    return this.service.listAll(r.user);
+  listAll(@Req() r: AuthenticatedRequest, @Query('organizationId') organizationId?: string) {
+    return this.service.listAll(r.user, organizationId);
   }
 
   @Get(':id')

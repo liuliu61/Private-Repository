@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -16,9 +17,15 @@ import { BusinessExtModule } from './business-ext/business-ext.module';
 import { NotificationModule } from './notification/notification.module';
 import { PortalModule } from './portal/portal.module';
 import { AppController } from './app.controller';
+import { AccessScopeService } from './common/access-scope.service';
+import { OrganizationContextInterceptor } from './common/organization-context.interceptor';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, CommonModule, AuthModule, CashflowModule, RebateModule, BusinessModule, PaymentPostingModule, ServiceOrderModule, ConsumptionModule, TableConfigModule, ChannelModule, SystemModule, BusinessExtModule, NotificationModule, PortalModule],
   controllers: [AppController],
+  providers: [
+    AccessScopeService,
+    { provide: APP_INTERCEPTOR, useClass: OrganizationContextInterceptor },
+  ],
 })
 export class AppModule {}

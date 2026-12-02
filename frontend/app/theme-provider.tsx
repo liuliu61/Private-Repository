@@ -5,13 +5,15 @@ import { ConfigProvider, App as AntdApp, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 
 /** 四种显示模式，配色取自 liKeYun Liquid Glass UI */
-export type ThemeKey = 'grid' | 'aurora' | 'prism' | 'light';
+export type ThemeKey = 'grid' | 'aurora' | 'prism' | 'light' | 'auto';
+export type ResolvedTheme = 'grid' | 'aurora' | 'prism' | 'light';
 
 export const THEME_OPTIONS: { key: ThemeKey; label: string; desc: string }[] = [
   { key: 'grid', label: '深邃网格', desc: '深蓝网格 · 舞台聚光' },
   { key: 'aurora', label: '深海极光', desc: '青紫极光 · 冷调深海' },
   { key: 'prism', label: '暗夜棱镜', desc: '粉蓝棱镜 · 暗夜折射' },
   { key: 'light', label: '浅色模式', desc: '浅蓝玻璃 · 明亮通透' },
+  { key: 'auto', label: '跟随系统', desc: '随设备浅色 / 深色自动切换' },
 ];
 
 const STORAGE_KEY = 'af-theme';
@@ -346,6 +348,12 @@ const lightThemeConfig = {
   components: lightComponents,
 };
 
+export function resolveTheme(theme: ThemeKey): ResolvedTheme {
+  if (theme !== 'auto') return theme;
+  if (typeof window === 'undefined') return 'grid';
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'grid';
+}
+
 function readStoredTheme(): ThemeKey {
   if (typeof window === 'undefined') return DEFAULT_THEME;
   const saved = window.localStorage.getItem(STORAGE_KEY) as ThemeKey | null;
@@ -355,24 +363,38 @@ function readStoredTheme(): ThemeKey {
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeKey>(DEFAULT_THEME);
 
+  const apply = useCallback((next: ThemeKey) => {
+    document.documentElement.dataset.theme = resolveTheme(next);
+  }, []);
+
   useEffect(() => {
     const initial = readStoredTheme();
     setThemeState(initial);
-    document.documentElement.dataset.theme = initial;
-  }, []);
+    apply(initial);
+  }, [apply]);
+
+  // 选择「跟随系统」时监听系统浅色/深色变化
+  useEffect(() => {
+    if (theme !== 'auto' || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = () => apply('auto');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [theme, apply]);
 
   const setTheme = useCallback((next: ThemeKey) => {
     setThemeState(next);
-    document.documentElement.dataset.theme = next;
+    apply(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       /* localStorage 不可用时仅本次生效 */
     }
-  }, []);
+  }, [apply]);
 
   const ctx = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);
-  const config = theme === 'light' ? lightThemeConfig : darkThemeConfig;
+  const resolved = resolveTheme(theme);
+  const config = resolved === 'light' ? lightThemeConfig : darkThemeConfig;
 
   return (
     <ThemeCtx.Provider value={ctx}>

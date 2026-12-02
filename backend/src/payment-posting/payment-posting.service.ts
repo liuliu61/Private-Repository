@@ -64,7 +64,7 @@ export class PaymentPostingService {
 
   async getById(id: string, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
       include: {
         customer: true,
         creator: { select: { id: true, displayName: true, username: true } },
@@ -86,7 +86,7 @@ export class PaymentPostingService {
   async create(dto: CreatePaymentPostingApplyDto, context: AccessContext) {
     // 校验客户
     const customer = await this.prisma.customer.findFirst({
-      where: { id: dto.customerId, agentId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id: dto.customerId, agentId: await this.scope.resolveOrganizationId(context) },
     });
     if (!customer) throw new BadRequestException('客户不存在或不属于当前组织');
 
@@ -94,7 +94,7 @@ export class PaymentPostingService {
     const receiveRecords = await this.prisma.receiveRecord.findMany({
       where: {
         id: { in: dto.paymentRecordIds },
-        organizationId: (await this.scope.getOrganizationIds(context))?.[0],
+        organizationId: await this.scope.resolveOrganizationId(context),
         customerId: dto.customerId,
       },
     });
@@ -111,7 +111,7 @@ export class PaymentPostingService {
     // 查询已补款金额
     const existingApplies = await this.prisma.paymentPostingApply.findMany({
       where: {
-        organizationId: (await this.scope.getOrganizationIds(context))?.[0],
+        organizationId: await this.scope.resolveOrganizationId(context),
         customerId: dto.customerId,
         status: { in: ['REVIEWING', 'APPROVED', 'PAID', 'COMPLETED'] },
         receiveRecords: { some: { receiveRecordId: { in: dto.paymentRecordIds } } },
@@ -124,9 +124,7 @@ export class PaymentPostingService {
       throw new BadRequestException(`补款金额 ${totalAmount} 超过可补款金额 ${availableAmount}`);
     }
 
-    const orgIds = await this.scope.getOrganizationIds(context);
-    if (!orgIds || orgIds.length === 0) throw new ForbiddenException('用户未关联组织');
-    const organizationId = orgIds[0];
+    const organizationId = await this.scope.resolveOrganizationId(context);
 
     const applyNo = this.generateApplyNo();
 
@@ -174,7 +172,7 @@ export class PaymentPostingService {
 
   async update(id: string, dto: UpdatePaymentPostingApplyDto, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'DRAFT') throw new BadRequestException('只有草稿状态可以修改');
@@ -228,7 +226,7 @@ export class PaymentPostingService {
 
   async submit(id: string, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
       include: { details: true },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
@@ -265,7 +263,7 @@ export class PaymentPostingService {
 
   async approve(id: string, dto: PaymentPostingReviewDto, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'REVIEWING') throw new BadRequestException('只有审核中状态可以审核');
@@ -292,7 +290,7 @@ export class PaymentPostingService {
 
   async reject(id: string, dto: PaymentPostingReviewDto, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'REVIEWING') throw new BadRequestException('只有审核中状态可以驳回');
@@ -319,7 +317,7 @@ export class PaymentPostingService {
 
   async revoke(id: string, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (!['DRAFT', 'REVIEWING', 'REJECTED'].includes(apply.status)) {
@@ -337,7 +335,7 @@ export class PaymentPostingService {
 
   async pay(id: string, dto: PaymentPostingPayDto, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'APPROVED') throw new BadRequestException('只有审核通过状态可以付款');
@@ -399,7 +397,7 @@ export class PaymentPostingService {
 
   async complete(id: string, dto: PaymentPostingCompleteDto, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'PAID') throw new BadRequestException('只有已付款状态可以完成');
@@ -418,7 +416,7 @@ export class PaymentPostingService {
 
   async retryOa(id: string, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
     if (apply.status !== 'REVIEWING') throw new BadRequestException('只有审核中状态可以重试OA');
@@ -447,7 +445,7 @@ export class PaymentPostingService {
 
   async listOaRecords(applyId: string, context: AccessContext) {
     const apply = await this.prisma.paymentPostingApply.findFirst({
-      where: { id: applyId, organizationId: (await this.scope.getOrganizationIds(context))?.[0] },
+      where: { id: applyId, organizationId: await this.scope.resolveOrganizationId(context) },
     });
     if (!apply) throw new NotFoundException('补款申请不存在');
 

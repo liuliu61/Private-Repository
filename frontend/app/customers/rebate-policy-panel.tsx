@@ -98,7 +98,7 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
       if (dimension === 'subject' && subjectId) currentParams.set('subjectId', subjectId);
       if (dimension === 'account' && subjectId) currentParams.set('subjectId', subjectId);
       if (dimension === 'account' && accountId) currentParams.set('accountId', accountId);
-      try { setCurrent(await apiRequest<Policy>(`/customers/${id}/rebate-policy?${currentParams.toString()}`, token)); } catch { setCurrent(null); }
+      try { const p = await apiRequest<Policy & { empty?: boolean }>(`/customers/${id}/rebate-policy?${currentParams.toString()}`, token); setCurrent(p && !p.empty ? p : null); } catch { setCurrent(null); }
     } catch (error) { onError(error instanceof Error ? error.message : '返点政策查询失败'); }
     finally { setLoading(false); }
   }

@@ -33,7 +33,7 @@ export class PromotionAccountService {
   async listSupplierAccounts(supplierId: string, context: AccessContext) {
     const supplier = await this.prisma.supplier.findUnique({ where: { id: supplierId }, select: { organizationId: true } });
     if (!supplier) throw new NotFoundException('供应商不存在');
-    const orgId = supplier.organizationId || (await this.scope.getOrganizationIds(context))?.[0];
+    const orgId = supplier.organizationId || (await this.scope.resolveOrganizationId(context));
     if (orgId) await this.scope.assertOrganizationAccess(orgId, context);
     const rows = await this.prisma.promotionAccount.findMany({ where: { supplierId, ownerType: PromotionAccountOwnerType.SUPPLIER }, orderBy: { createdAt: 'desc' } });
     return rows.map((row) => this.view(row));
@@ -44,7 +44,7 @@ export class PromotionAccountService {
     const supplier = await this.prisma.supplier.findUnique({ where: { id: supplierId }, select: { organizationId: true, status: true } });
     if (!supplier) throw new NotFoundException('供应商不存在');
     if (supplier.status !== AdAssetStatus.ACTIVE) throw new BadRequestException('供应商已停用，不能创建推广账户');
-    const orgId = supplier.organizationId || (await this.scope.getOrganizationIds(context))?.[0];
+    const orgId = supplier.organizationId || (await this.scope.resolveOrganizationId(context));
     if (!orgId) throw new BadRequestException('无法确定所属组织');
     await this.scope.assertOrganizationAccess(orgId, context);
     const row = await this.prisma.promotionAccount.create({ data: { organizationId: orgId, ownerType: PromotionAccountOwnerType.SUPPLIER, ownerId: supplierId, supplierId, accountName: dto.accountName, platform: dto.platform, platformAccountId: dto.platformAccountId, accountCategory: dto.accountCategory, channelName: dto.channelName, label: dto.label ? (dto.label as any) : undefined, channelId: dto.channelId, customerRebatePublic: dto.customerRebatePublic ? new Prisma.Decimal(Number(dto.customerRebatePublic)) : undefined, customerRebatePrivate: dto.customerRebatePrivate ? new Prisma.Decimal(Number(dto.customerRebatePrivate)) : undefined, unit: PromotionAccountUnit.ACCOUNT_CREDIT, currentBalance: new Prisma.Decimal(0), status: AccountStatus.ACTIVE } });

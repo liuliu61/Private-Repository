@@ -725,17 +725,20 @@ export class PortalService {
     if (dto.private) rows.push({ configType: 'PRIVATE', ...dto.private });
     if (rows.length === 0) throw new BadRequestException('请填写至少一个账户');
     for (const r of rows) {
-      await this.prisma.$executeRaw`
-        INSERT INTO recharge_account_configs (id, config_type, account_name, bank_name, account_no, remark, updated_by, updated_at)
-        VALUES (UUID(), ${r.configType}, ${r.accountName ?? null}, ${r.bankName ?? null}, ${r.accountNo ?? null}, ${r.remark ?? null}, ${adminPayload.userId ?? null}, NOW(3))
-        ON DUPLICATE KEY UPDATE
-          account_name = VALUES(account_name),
-          bank_name = VALUES(bank_name),
-          account_no = VALUES(account_no),
-          remark = VALUES(remark),
-          updated_by = VALUES(updated_by),
-          updated_at = VALUES(updated_at)
-      `;
+      // 用 Prisma upsert，避免数据库方言差异（MySQL 的 ON DUPLICATE KEY / PG 的 ON CONFLICT）
+      const data = {
+        accountName: r.accountName ?? null,
+        bankName: r.bankName ?? null,
+        accountNo: r.accountNo ?? null,
+        remark: r.remark ?? null,
+        updatedBy: adminPayload.userId ?? null,
+      };
+      const existing = await this.prisma.rechargeAccountConfig.findFirst({ where: { configType: r.configType } });
+      if (existing) {
+        await this.prisma.rechargeAccountConfig.update({ where: { id: existing.id }, data });
+      } else {
+        await this.prisma.rechargeAccountConfig.create({ data: { configType: r.configType, ...data } });
+      }
     }
     return { success: true };
   }
