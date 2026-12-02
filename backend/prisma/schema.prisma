@@ -328,6 +328,7 @@ model User {
   email        String?      @db.VarChar(100)
   departmentId String?      @map("department_id") @db.VarChar(36)
   status       UserStatus   @default(ACTIVE)
+  themePref    String?      @map("theme_pref") @db.VarChar(20)
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")
   department   Department?  @relation(fields: [departmentId], references: [id])

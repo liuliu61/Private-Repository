@@ -112,6 +112,37 @@ html[data-theme='light'] {
   --text-3: #5f6d86;
   --text-4: #8592a8;
 
+  --surface-card-border: rgba(255, 255, 255, 0.9);
+  --surface-card-inset-1: rgba(255, 255, 255, 0.95);
+  --surface-card-inset-2: rgba(120, 145, 190, 0.1);
+  --surface-card-shadow: 0 18px 48px rgba(56, 88, 140, 0.14);
+  --inset-highlight: rgba(255, 255, 255, 0.85);
+  --surface-card-head-border: rgba(22, 34, 53, 0.08);
+  --surface-thead: rgba(22, 34, 53, 0.045);
+  --border-thead: rgba(22, 34, 53, 0.1);
+  --border-row: rgba(22, 34, 53, 0.07);
+  --surface-row-hover: rgba(22, 34, 53, 0.045);
+  --surface-row-selected: rgba(59, 111, 224, 0.1);
+  --surface-summary: rgba(22, 34, 53, 0.035);
+  --surface-input: rgba(255, 255, 255, 0.66);
+  --surface-input-hover: rgba(255, 255, 255, 0.9);
+  --surface-input-focus: #ffffff;
+  --border-input: rgba(22, 34, 53, 0.14);
+  --ring-input: rgba(59, 111, 224, 0.14);
+  --border-accent-hover: rgba(59, 111, 224, 0.4);
+  --border-accent-focus: rgba(59, 111, 224, 0.7);
+
+  --chart-1: #2f62d6;
+  --chart-2: #7c5cf0;
+  --chart-3: #0e9fb4;
+  --chart-4: #d9578a;
+  --chart-5: #0f9f6e;
+  --chart-6: #c2870a;
+  --chart-grid: rgba(22, 34, 53, 0.1);
+  --chart-axis: #5f6d86;
+  --chart-tooltip-bg: rgba(255, 255, 255, 0.97);
+  --chart-tooltip-text: #162235;
+
   --accent: #2f62d6;
   --violet: #7c5cf0;
   --cyan: #0e9fb4;
@@ -180,36 +211,8 @@ html[data-theme='light'] h1 {
 }
 
 /* ---------- 卡片 / 表格 ---------- */
-html[data-theme='light'] .admin-content .ant-card,
-html[data-theme='light'] .portal-card {
-  border: 1px solid rgba(255, 255, 255, 0.9) !important;
-  box-shadow:
-    inset 2px 2px 2px rgba(255, 255, 255, 0.95),
-    inset -2px -2px 2px rgba(120, 145, 190, 0.1),
-    0 18px 48px rgba(56, 88, 140, 0.14) !important;
-}
 html[data-theme='light'] .admin-content .ant-card::before {
   background: linear-gradient(152deg, rgba(255, 255, 255, 0.55) 0%, transparent 36%, transparent 70%, rgba(59, 111, 224, 0.05) 100%);
-}
-html[data-theme='light'] .admin-content .ant-card-head {
-  border-bottom: 1px solid rgba(22, 34, 53, 0.08) !important;
-}
-html[data-theme='light'] .admin-content .ant-table-thead > tr > th {
-  background: rgba(22, 34, 53, 0.045) !important;
-  border-bottom: 1px solid rgba(22, 34, 53, 0.1) !important;
-}
-html[data-theme='light'] .admin-content .ant-table-tbody > tr > td {
-  border-bottom: 1px solid rgba(22, 34, 53, 0.07) !important;
-}
-html[data-theme='light'] .admin-content .ant-table-tbody > tr:hover > td {
-  background: rgba(22, 34, 53, 0.045) !important;
-}
-html[data-theme='light'] .admin-content .ant-table-tbody > tr.ant-table-row-selected > td {
-  background: rgba(59, 111, 224, 0.1) !important;
-}
-html[data-theme='light'] .admin-content .ant-table-summary > tr > td {
-  background: rgba(22, 34, 53, 0.035) !important;
-  border-top: 1px solid rgba(22, 34, 53, 0.1) !important;
 }
 
 /* ---------- 按钮 / 输入 ---------- */
@@ -237,34 +240,6 @@ html[data-theme='light'] .admin-content .ant-btn-dangerous {
 html[data-theme='light'] .admin-content .ant-btn-dangerous:hover {
   background: rgba(217, 64, 92, 0.16) !important;
   color: #a8243b !important;
-}
-html[data-theme='light'] .admin-content .ant-input,
-html[data-theme='light'] .admin-content .ant-input-number,
-html[data-theme='light'] .admin-content .ant-input-affix-wrapper,
-html[data-theme='light'] .admin-content .ant-select-selector,
-html[data-theme='light'] .admin-content .ant-picker,
-html[data-theme='light'] .admin-content .ant-input-number-group-addon {
-  background: rgba(255, 255, 255, 0.66) !important;
-  border: 1px solid rgba(22, 34, 53, 0.14) !important;
-  color: var(--text-1) !important;
-  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.85);
-}
-html[data-theme='light'] .admin-content .ant-input:hover,
-html[data-theme='light'] .admin-content .ant-input-number:hover,
-html[data-theme='light'] .admin-content .ant-input-affix-wrapper:hover,
-html[data-theme='light'] .admin-content .ant-select-selector:hover,
-html[data-theme='light'] .admin-content .ant-picker:hover {
-  background: rgba(255, 255, 255, 0.9) !important;
-  border-color: rgba(59, 111, 224, 0.4) !important;
-}
-html[data-theme='light'] .admin-content .ant-input:focus,
-html[data-theme='light'] .admin-content .ant-input-focused,
-html[data-theme='light'] .admin-content .ant-input-number-focused,
-html[data-theme='light'] .admin-content .ant-select-focused .ant-select-selector,
-html[data-theme='light'] .admin-content .ant-picker-focused {
-  background: #fff !important;
-  border-color: rgba(59, 111, 224, 0.7) !important;
-  box-shadow: 0 0 0 3px rgba(59, 111, 224, 0.14) !important;
 }
 
 /* ---------- 浮层：下拉 / 弹窗 / 抽屉 / 气泡 ---------- */

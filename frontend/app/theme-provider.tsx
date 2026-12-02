@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ConfigProvider, App as AntdApp, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
+import { apiRequest, getToken } from './utils/api';
 
 /** 四种显示模式，配色取自 liKeYun Liquid Glass UI */
 export type ThemeKey = 'grid' | 'aurora' | 'prism' | 'light' | 'auto';
@@ -371,6 +372,20 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     const initial = readStoredTheme();
     setThemeState(initial);
     apply(initial);
+
+    // 登录后以服务端偏好为准，实现跨设备同步
+    const token = getToken();
+    if (!token) return;
+    apiRequest<{ theme: string | null }>('/auth/preferences/theme', token)
+      .then((res) => {
+        const remote = res?.theme as ThemeKey | null | undefined;
+        if (!remote || !THEME_OPTIONS.some((o) => o.key === remote)) return;
+        if (remote === initial) return;
+        setThemeState(remote);
+        apply(remote);
+        try { window.localStorage.setItem(STORAGE_KEY, remote); } catch { /* ignore */ }
+      })
+      .catch(() => { /* 未登录或接口不可用时保持本地偏好 */ });
   }, [apply]);
 
   // 选择「跟随系统」时监听系统浅色/深色变化
@@ -389,6 +404,12 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       /* localStorage 不可用时仅本次生效 */
+    }
+    const token = getToken();
+    if (token) {
+      apiRequest('/auth/preferences/theme', token, { method: 'PUT', body: JSON.stringify({ theme: next }) }).catch(() => {
+        /* 同步失败不影响本地切换 */
+      });
     }
   }, [apply]);
 

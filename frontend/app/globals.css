@@ -25,6 +25,39 @@
   --text-3: #8b97ae;
   --text-4: #6b778f;
 
+  /* 组件语义层：所有组件只认这些变量，主题只改变量值 */
+  --surface-card-border: rgba(255, 255, 255, 0.11);
+  --surface-card-inset-1: rgba(255, 255, 255, 0.2);
+  --surface-card-inset-2: rgba(255, 255, 255, 0.06);
+  --surface-card-shadow: 0 18px 48px rgba(2, 6, 20, 0.45);
+  --inset-highlight: rgba(255, 255, 255, 0.06);
+  --surface-card-head-border: rgba(255, 255, 255, 0.08);
+  --surface-thead: rgba(255, 255, 255, 0.05);
+  --border-thead: rgba(255, 255, 255, 0.1);
+  --border-row: rgba(255, 255, 255, 0.06);
+  --surface-row-hover: rgba(255, 255, 255, 0.07);
+  --surface-row-selected: rgba(110, 168, 255, 0.12);
+  --surface-summary: rgba(255, 255, 255, 0.04);
+  --surface-input: rgba(255, 255, 255, 0.055);
+  --surface-input-hover: rgba(255, 255, 255, 0.08);
+  --surface-input-focus: rgba(255, 255, 255, 0.09);
+  --border-input: rgba(255, 255, 255, 0.12);
+  --ring-input: rgba(79, 125, 255, 0.18);
+  --border-accent-hover: rgba(110, 168, 255, 0.45);
+  --border-accent-focus: rgba(110, 168, 255, 0.7);
+
+  /* 图表色板：随主题切换，图表库只需读这些变量 */
+  --chart-1: #4f7dff;
+  --chart-2: #a855f7;
+  --chart-3: #22d3ee;
+  --chart-4: #f472b6;
+  --chart-5: #34d399;
+  --chart-6: #fbbf24;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: var(--text-4);
+  --chart-tooltip-bg: rgba(8, 13, 28, 0.94);
+  --chart-tooltip-text: #e9eefb;
+
   /* 品牌色 */
   --accent: #6ea8ff;
   --violet: #a78bfa;
@@ -91,32 +124,30 @@ body {
 .lg-backdrop span {
   position: absolute;
   border-radius: 50%;
-  filter: blur(70px);
   opacity: 0.55;
-  will-change: transform;
 }
 
 .lg-backdrop span:nth-child(1) {
   width: 520px; height: 520px; top: -160px; left: -120px;
-  background: radial-gradient(circle, rgba(79, 125, 255, 0.75), transparent 68%);
+  background: radial-gradient(circle, rgba(79, 125, 255, 0.62) 0%, rgba(79, 125, 255, 0.34) 38%, transparent 70%);
   animation: lg-float-a 26s ease-in-out infinite;
 }
 
 .lg-backdrop span:nth-child(2) {
   width: 460px; height: 460px; top: 12%; right: -140px;
-  background: radial-gradient(circle, rgba(168, 85, 247, 0.62), transparent 68%);
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.52) 0%, rgba(168, 85, 247, 0.28) 38%, transparent 70%);
   animation: lg-float-b 32s ease-in-out infinite;
 }
 
 .lg-backdrop span:nth-child(3) {
   width: 420px; height: 420px; bottom: -140px; left: 18%;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.5), transparent 68%);
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.42) 0%, rgba(34, 211, 238, 0.22) 38%, transparent 70%);
   animation: lg-float-c 30s ease-in-out infinite;
 }
 
 .lg-backdrop span:nth-child(4) {
   width: 380px; height: 380px; bottom: 6%; right: 8%;
-  background: radial-gradient(circle, rgba(244, 114, 182, 0.45), transparent 68%);
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.4) 0%, rgba(244, 114, 182, 0.2) 38%, transparent 70%);
   animation: lg-float-d 36s ease-in-out infinite;
 }
 
@@ -362,7 +393,7 @@ h1 {
 
 .admin-shell .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: #ffffff !important;
-  background: rgba(110, 168, 255, 0.12) !important;
+  background: var(--surface-row-selected) !important;
   border-color: rgba(110, 168, 255, 0.22);
   box-shadow:
     inset 2px 2px 2px rgba(255, 255, 255, 0.16),
@@ -508,12 +539,12 @@ h1 {
   background: var(--lg-bg) !important;
   backdrop-filter: blur(var(--lg-blur)) saturate(165%);
   -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(165%);
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border: 1px solid var(--surface-card-border) !important;
   border-radius: 22px !important;
   box-shadow:
-    inset 2px 2px 2px rgba(255, 255, 255, 0.2),
-    inset -2px -2px 2px rgba(255, 255, 255, 0.06),
-    0 18px 48px rgba(2, 6, 20, 0.45) !important;
+    inset 2px 2px 2px var(--surface-card-inset-1),
+    inset -2px -2px 2px var(--surface-card-inset-2),
+    var(--surface-card-shadow) !important;
   overflow: hidden;
   position: relative;
 }
@@ -529,7 +560,7 @@ h1 {
 
 .admin-content .ant-card-head {
   background: transparent !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-bottom: 1px solid var(--surface-card-head-border) !important;
   font-weight: 600;
   color: var(--text-1);
   min-height: 54px;
@@ -553,23 +584,23 @@ h1 {
 }
 
 .admin-content .ant-table-thead > tr > th {
-  background: rgba(255, 255, 255, 0.05) !important;
+  background: var(--surface-thead) !important;
   color: var(--text-3) !important;
   font-weight: 600 !important;
   font-size: 13px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-bottom: 1px solid var(--border-thead) !important;
 }
 
 .admin-content .ant-table-thead > tr > th::before { display: none !important; }
 
 .admin-content .ant-table-tbody > tr > td {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-bottom: 1px solid var(--border-row) !important;
   color: var(--text-2) !important;
   background: transparent;
 }
 
 .admin-content .ant-table-tbody > tr:hover > td {
-  background: rgba(255, 255, 255, 0.07) !important;
+  background: var(--surface-row-hover) !important;
 }
 
 .admin-content .ant-table-tbody > tr.ant-table-row-selected > td {
@@ -577,8 +608,8 @@ h1 {
 }
 
 .admin-content .ant-table-summary > tr > td {
-  background: rgba(255, 255, 255, 0.04) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--surface-summary) !important;
+  border-top: 1px solid var(--border-thead) !important;
   color: var(--text-1) !important;
 }
 
@@ -666,12 +697,12 @@ h1 {
 .admin-content .ant-select-selector,
 .admin-content .ant-picker,
 .admin-content .ant-input-number-group-addon {
-  background: rgba(255, 255, 255, 0.055) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: var(--surface-input) !important;
+  border: 1px solid var(--border-input) !important;
   border-radius: 12px !important;
   color: var(--text-1) !important;
   transition: all 0.24s ease !important;
-  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.06);
+  box-shadow: inset 1px 1px 2px var(--inset-highlight);
 }
 
 .admin-content .ant-input::placeholder,
@@ -692,8 +723,8 @@ h1 {
 .admin-content .ant-input-affix-wrapper:hover,
 .admin-content .ant-select-selector:hover,
 .admin-content .ant-picker:hover {
-  border-color: rgba(110, 168, 255, 0.45) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: var(--border-accent-hover) !important;
+  background: var(--surface-input-hover) !important;
 }
 
 .admin-content .ant-input:focus,
@@ -701,9 +732,9 @@ h1 {
 .admin-content .ant-input-number-focused,
 .admin-content .ant-select-focused .ant-select-selector,
 .admin-content .ant-picker-focused {
-  border-color: rgba(110, 168, 255, 0.7) !important;
-  box-shadow: 0 0 0 3px rgba(79, 125, 255, 0.18) !important;
-  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: var(--border-accent-focus) !important;
+  box-shadow: 0 0 0 3px var(--ring-input) !important;
+  background: var(--surface-input-focus) !important;
 }
 
 .admin-content .ant-select-arrow,

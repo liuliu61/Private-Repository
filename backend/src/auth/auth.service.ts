@@ -48,4 +48,19 @@ export class AuthService {
     });
     return { success: true, message: '密码修改成功' };
   }
+
+  /** 读取用户主题偏好（跨设备同步） */
+  async getThemePreference(userId: string): Promise<{ theme: string | null }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { themePref: true } });
+    return { theme: user?.themePref ?? null };
+  }
+
+  /** 保存用户主题偏好 */
+  async setThemePreference(userId: string, theme: string): Promise<{ theme: string }> {
+    const allowed = ['grid', 'aurora', 'prism', 'light', 'auto'];
+    if (!allowed.includes(theme)) throw new BadRequestException('不支持的显示模式');
+    await this.prisma.user.update({ where: { id: userId }, data: { themePref: theme } });
+    return { theme };
+  }
+
 }
