@@ -1339,3 +1339,73 @@ h1 {
   .admin-content .ant-statistic-title { font-size: 12px; }
   .admin-content .ant-statistic-content { font-size: 20px; }
 }
+/* ============ 系统管理（部门/角色/用户）液态玻璃 ============ */
+.sysmgmt { display: flex; flex-direction: column; gap: 18px; color: var(--text-1); padding: 2px 0 8px; }
+.sysmgmt-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .4px; color: var(--text-1); }
+
+.sysmgmt-tabs { display: inline-flex; gap: 6px; padding: 5px; border-radius: 14px; background: var(--lg-bg-soft); border: 1px solid var(--lg-border-soft); box-shadow: var(--lg-rim); backdrop-filter: blur(18px) saturate(150%); width: fit-content; }
+.sysmgmt-tab { padding: 8px 18px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text-3); font-size: 13.5px; font-weight: 500; cursor: pointer; transition: all .18s ease; }
+.sysmgmt-tab:hover { color: var(--text-1); background: var(--lg-bg-hover); }
+.sysmgmt-tab.is-active { color: #fff; background: var(--primary-gradient); box-shadow: 0 6px 18px rgba(79, 125, 255, .35), var(--lg-rim-strong); }
+
+.sysmgmt-panel { position: relative; padding: 22px 24px; border-radius: 20px; background: var(--lg-bg); border: 1px solid var(--lg-border); box-shadow: var(--lg-rim), var(--lg-shadow-sm); backdrop-filter: blur(var(--lg-blur)) saturate(160%); -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(160%); }
+.sysmgmt-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.sysmgmt-panel-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--text-1); }
+.sysmgmt-actions { display: flex; gap: 8px; }
+
+.sysmgmt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 500; color: var(--text-2); background: var(--lg-bg-strong); border: 1px solid var(--lg-border); box-shadow: var(--lg-rim); cursor: pointer; transition: all .18s ease; white-space: nowrap; }
+.sysmgmt-btn:hover { color: var(--text-1); background: var(--lg-bg-hover); transform: translateY(-1px); }
+.sysmgmt-btn:active { transform: translateY(0); }
+.sysmgmt-btn.primary { color: #fff; background: var(--primary-gradient); border-color: rgba(255, 255, 255, .18); box-shadow: 0 8px 22px rgba(79, 125, 255, .32), var(--lg-rim-strong); }
+.sysmgmt-btn.primary:hover { color: #fff; filter: brightness(1.06); }
+.sysmgmt-btn.ghost { color: var(--text-2); }
+.sysmgmt-btn.link { padding: 2px 4px; background: none; border: none; box-shadow: none; color: var(--accent); font-size: 13px; }
+.sysmgmt-btn.link:hover { background: none; color: #9cc2ff; text-decoration: underline; transform: none; }
+.sysmgmt-btn.link.danger { color: var(--danger); }
+.sysmgmt-btn.link.danger:hover { color: #ff9aab; }
+
+.sysmgmt-scroll { border: 1px solid var(--lg-border-soft); border-radius: 14px; overflow: hidden; background: rgba(255, 255, 255, .018); }
+.sysmgmt-row { display: flex; align-items: center; padding: 10px 12px; border-radius: 10px; transition: background .15s ease; }
+.sysmgmt-row + .sysmgmt-row { border-top: 1px solid var(--lg-border-soft); }
+.sysmgmt-row:hover { background: var(--lg-bg-hover); }
+.sysmgmt-code { margin-right: 16px; font-size: 12.5px; color: var(--text-4); font-variant-numeric: tabular-nums; }
+
+.sysmgmt-table { width: 100%; border-collapse: collapse; }
+.sysmgmt-table th { padding: 11px 14px; text-align: left; font-size: 12.5px; font-weight: 600; letter-spacing: .3px; color: var(--text-3); background: rgba(255, 255, 255, .03); border-bottom: 1px solid var(--lg-border); white-space: nowrap; }
+.sysmgmt-table th:first-child { border-top-left-radius: 12px; }
+.sysmgmt-table th:last-child { border-top-right-radius: 12px; }
+.sysmgmt-table td { padding: 12px 14px; font-size: 13.5px; color: var(--text-2); border-bottom: 1px solid var(--lg-border-soft); }
+.sysmgmt-table tbody tr:last-child td { border-bottom: none; }
+.sysmgmt-table tbody tr { transition: background .15s ease; }
+.sysmgmt-table tbody tr:hover { background: var(--lg-bg-hover); }
+
+.sysmgmt-empty { padding: 34px 0; text-align: center; font-size: 13px; color: var(--text-4); }
+.sysmgmt .text-gray-500, .sysmgmt .text-gray-400 { color: var(--text-4) !important; }
+
+.sysmgmt-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(3, 7, 18, .58); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.sysmgmt-modal { width: 100%; max-width: 440px; padding: 22px 24px; border-radius: 20px; background: rgba(20, 27, 45, .78); border: 1px solid var(--lg-border); box-shadow: var(--lg-rim-strong), 0 26px 64px rgba(0, 0, 0, .55); backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%); }
+.sysmgmt-modal.wide { max-width: 860px; width: 78%; }
+.sysmgmt-modal h3 { margin: 0 0 18px; font-size: 16px; font-weight: 600; color: var(--text-1); }
+
+.sysmgmt label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--text-3); }
+.sysmgmt input[type="text"], .sysmgmt input[type="password"], .sysmgmt input:not([type]), .sysmgmt select, .sysmgmt textarea {
+  width: 100%; padding: 9px 12px; border-radius: 10px; font-size: 13.5px; color: var(--text-1);
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--lg-border); outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.sysmgmt input:focus, .sysmgmt select:focus, .sysmgmt textarea:focus { border-color: rgba(110, 168, 255, .6); box-shadow: 0 0 0 3px rgba(110, 168, 255, .16); background: rgba(255, 255, 255, .07); }
+.sysmgmt input::placeholder, .sysmgmt textarea::placeholder { color: var(--text-4); }
+.sysmgmt input:disabled { opacity: .55; cursor: not-allowed; }
+.sysmgmt select option { background: #131a2b; color: var(--text-1); }
+.sysmgmt input[type="checkbox"] { width: 14px; height: 14px; accent-color: #6ea8ff; cursor: pointer; }
+.sysmgmt textarea { min-height: 70px; resize: vertical; }
+
+.sysmgmt-permgroup { margin-bottom: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--lg-border-soft); }
+.sysmgmt-permgroup-title { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-1); }
+.sysmgmt-perm-item { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.sysmgmt label.sysmgmt-perm-item { display: flex; margin: 0; font-size: 13px; font-weight: 400; }
+.sysmgmt-scroll > div + div { border-top: 1px solid var(--lg-border-soft); }
+@media (max-width: 900px) { .sysmgmt-panel { overflow-x: auto; } .sysmgmt-modal.wide { width: 100%; } }
+.sysmgmt-title { text-align: left; display: block; }
+.sysmgmt-table { min-width: 720px; }
+.sysmgmt-table td .sysmgmt-btn.link:not(:last-child) { margin-right: 8px; }

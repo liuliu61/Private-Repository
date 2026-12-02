@@ -153,11 +153,11 @@ export default function SystemManagementPage() {
   const renderDeptTree = (items: any[], level = 0) => {
     return items.map((item) => (
       <div key={item.id}>
-        <div className="flex items-center py-2 px-3 hover:bg-white/50 rounded" style={{ paddingLeft: `${level * 24 + 12}px` }}>
+        <div className="sysmgmt-row" style={{ paddingLeft: `${level * 24 + 12}px` }}>
           <span className="flex-1 font-medium">{item.name}</span>
-          <span className="text-sm text-gray-500 mr-4">{item.code}</span>
-          <button className="text-blue-500 text-sm mr-2" onClick={() => { setEditingDept(item); setShowDeptModal(true); }}>编辑</button>
-          <button className="text-red-500 text-sm" onClick={() => deleteDepartment(item.id)}>删除</button>
+          <span className="sysmgmt-code">{item.code}</span>
+          <button className="sysmgmt-btn link" onClick={() => { setEditingDept(item); setShowDeptModal(true); }}>编辑</button>
+          <button className="sysmgmt-btn link danger" onClick={() => deleteDepartment(item.id)}>删除</button>
         </div>
         {item.children?.length > 0 && renderDeptTree(item.children, level + 1)}
       </div>
@@ -165,14 +165,14 @@ export default function SystemManagementPage() {
   };
 
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">系统管理</h1>
-      <div className="flex gap-2 mb-6">
+    <div className="sysmgmt">
+      <h1 className="sysmgmt-title">系统管理</h1>
+      <div className="sysmgmt-tabs">
         {tabs.map((tab) => (
           <button
             key={tab.key}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${activeTab === tab.key ? 'bg-blue-500 text-white' : 'bg-white/60 hover:bg-white/80'}`}
-            onClick={() => setActiveTab(tab.key)}
+            className={`sysmgmt-tab ${activeTab === tab.key ? 'is-active' : ''}`}
+            onClick={() => { setActiveTab(tab.key); setShowDeptModal(false); setShowRoleModal(false); setShowUserModal(false); setShowPermModal(false); }}
           >
             {tab.label}
           </button>
@@ -181,16 +181,16 @@ export default function SystemManagementPage() {
 
       {/* 部门管理 */}
       {activeTab === 'departments' && (
-        <div className="bg-white/60 backdrop-blur rounded-2xl p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold">部门列表</h2>
-            <button className="bg-blue-500 text-white px-4 py-2 rounded-lg" onClick={() => { setEditingDept(null); setShowDeptModal(true); }}>
+        <div className="sysmgmt-panel">
+          <div className="sysmgmt-panel-head">
+            <h2 className="sysmgmt-panel-title">部门列表</h2>
+            <button className="sysmgmt-btn primary" onClick={() => { setEditingDept(null); setShowDeptModal(true); }}>
               + 新增部门
             </button>
           </div>
-          {loading ? <div className="text-center py-8">加载中...</div> : (
-            <div className="border rounded-lg overflow-hidden">
-              {departments.length === 0 ? <div className="text-center py-8 text-gray-500">暂无部门</div> : renderDeptTree(departments)}
+          {loading ? <div className="sysmgmt-empty">加载中...</div> : (
+            <div className="sysmgmt-scroll">
+              {departments.length === 0 ? <div className="sysmgmt-empty">暂无部门</div> : renderDeptTree(departments)}
             </div>
           )}
         </div>
@@ -198,21 +198,21 @@ export default function SystemManagementPage() {
 
       {/* 角色管理 */}
       {activeTab === 'roles' && (
-        <div className="bg-white/60 backdrop-blur rounded-2xl p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold">角色列表</h2>
-            <div className="flex gap-2">
-              <button className="bg-gray-500 text-white px-4 py-2 rounded-lg" onClick={() => apiRequest('/roles/permissions/init', getToken(), { method: 'POST' }).then(() => alert('权限初始化完成'))}>
+        <div className="sysmgmt-panel">
+          <div className="sysmgmt-panel-head">
+            <h2 className="sysmgmt-panel-title">角色列表</h2>
+            <div className="sysmgmt-actions">
+              <button className="sysmgmt-btn ghost" onClick={() => apiRequest('/roles/permissions/init', getToken(), { method: 'POST' }).then(() => alert('权限初始化完成'))}>
                 初始化权限
               </button>
-              <button className="bg-blue-500 text-white px-4 py-2 rounded-lg" onClick={() => { setEditingRole(null); setShowRoleModal(true); }}>
+              <button className="sysmgmt-btn primary" onClick={() => { setEditingRole(null); setShowRoleModal(true); }}>
                 + 新增角色
               </button>
             </div>
           </div>
-          <table className="w-full">
+          <table className="sysmgmt-table">
             <thead>
-              <tr className="border-b">
+              <tr>
                 <th className="text-left py-3 px-4">角色编码</th>
                 <th className="text-left py-3 px-4">角色名称</th>
                 <th className="text-left py-3 px-4">数据权限</th>
@@ -222,15 +222,15 @@ export default function SystemManagementPage() {
             </thead>
             <tbody>
               {roles.map((role) => (
-                <tr key={role.id} className="border-b hover:bg-white/50">
+                <tr key={role.id}>
                   <td className="py-3 px-4">{role.code}</td>
                   <td className="py-3 px-4">{role.name}</td>
                   <td className="py-3 px-4">{role.dataScope === 'ALL' ? '全部' : role.dataScope === 'DEPARTMENT' ? '本部门' : '仅本人'}</td>
                   <td className="py-3 px-4">{role._count?.userRoles || 0}</td>
                   <td className="py-3 px-4">
-                    <button className="text-blue-500 mr-2" onClick={() => openPermModal(role)}>配置权限</button>
-                    <button className="text-blue-500 mr-2" onClick={() => { setEditingRole(role); setShowRoleModal(true); }}>编辑</button>
-                    <button className="text-red-500" onClick={() => deleteRole(role.id)}>删除</button>
+                    <button className="sysmgmt-btn link" onClick={() => openPermModal(role)}>配置权限</button>
+                    <button className="sysmgmt-btn link" onClick={() => { setEditingRole(role); setShowRoleModal(true); }}>编辑</button>
+                    <button className="sysmgmt-btn link danger" onClick={() => deleteRole(role.id)}>删除</button>
                   </td>
                 </tr>
               ))}
@@ -241,16 +241,16 @@ export default function SystemManagementPage() {
 
       {/* 用户管理 */}
       {activeTab === 'users' && (
-        <div className="bg-white/60 backdrop-blur rounded-2xl p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold">用户列表</h2>
-            <button className="bg-blue-500 text-white px-4 py-2 rounded-lg" onClick={() => { setEditingUser(null); setShowUserModal(true); }}>
+        <div className="sysmgmt-panel">
+          <div className="sysmgmt-panel-head">
+            <h2 className="sysmgmt-panel-title">用户列表</h2>
+            <button className="sysmgmt-btn primary" onClick={() => { setEditingUser(null); setShowUserModal(true); }}>
               + 新增用户
             </button>
           </div>
-          <table className="w-full">
+          <table className="sysmgmt-table">
             <thead>
-              <tr className="border-b">
+              <tr>
                 <th className="text-left py-3 px-4">用户名</th>
                 <th className="text-left py-3 px-4">姓名</th>
                 <th className="text-left py-3 px-4">手机号</th>
@@ -262,7 +262,7 @@ export default function SystemManagementPage() {
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.id} className="border-b hover:bg-white/50">
+                <tr key={user.id}>
                   <td className="py-3 px-4">{user.username}</td>
                   <td className="py-3 px-4">{user.displayName}</td>
                   <td className="py-3 px-4">{user.phone || '-'}</td>
@@ -270,8 +270,8 @@ export default function SystemManagementPage() {
                   <td className="py-3 px-4">{user.userRoles?.map((r: any) => r.role.name).join(', ') || '-'}</td>
                   <td className="py-3 px-4">{user.status === 'ACTIVE' ? '正常' : '禁用'}</td>
                   <td className="py-3 px-4">
-                    <button className="text-blue-500 mr-2" onClick={() => { setEditingUser(user); setShowUserModal(true); }}>编辑</button>
-                    <button className="text-red-500" onClick={() => deleteUser(user.id)}>删除</button>
+                    <button className="sysmgmt-btn link" onClick={() => { setEditingUser(user); setShowUserModal(true); }}>编辑</button>
+                    <button className="sysmgmt-btn link danger" onClick={() => deleteUser(user.id)}>删除</button>
                   </td>
                 </tr>
               ))}
@@ -306,8 +306,8 @@ export default function SystemManagementPage() {
         <Modal title={`配置权限 - ${editingRole?.name}`} onClose={() => setShowPermModal(false)} wide>
           <div className="max-h-96 overflow-y-auto">
             {Object.entries(permissions).map(([menu, perms]: [string, any]) => (
-              <div key={menu} className="mb-4 p-3 bg-gray-50 rounded-lg">
-                <div className="font-semibold mb-2">{menu}</div>
+              <div key={menu} className="sysmgmt-permgroup">
+                <div className="sysmgmt-permgroup-title">{menu}</div>
                 <div className="flex flex-wrap gap-2">
                   {perms.map((p: any) => (
                     <label key={p.id} className="flex items-center gap-1 cursor-pointer">
@@ -320,7 +320,7 @@ export default function SystemManagementPage() {
             ))}
           </div>
           <div className="mt-4 flex justify-end">
-            <button className="bg-blue-500 text-white px-6 py-2 rounded-lg" onClick={savePermissions}>保存</button>
+            <button className="sysmgmt-btn primary" onClick={savePermissions}>保存</button>
           </div>
         </Modal>
       )}
@@ -330,9 +330,9 @@ export default function SystemManagementPage() {
 
 function Modal({ title, children, onClose, wide }: any) {
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={onClose}>
-      <div className={`bg-white rounded-2xl p-6 ${wide ? 'w-3/4 max-w-4xl' : 'w-full max-w-md'}`} onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-lg font-bold mb-4">{title}</h3>
+    <div className="sysmgmt-overlay" onClick={onClose}>
+      <div className={`sysmgmt-modal ${wide ? 'wide' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <h3>{title}</h3>
         {children}
       </div>
     </div>
@@ -365,8 +365,8 @@ function DepartmentForm({ initial, departments, onSubmit, onCancel }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
-        <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
+        <button type="button" className="sysmgmt-btn" onClick={onCancel}>取消</button>
+        <button type="submit" className="sysmgmt-btn primary">保存</button>
       </div>
     </form>
   );
@@ -399,8 +399,8 @@ function RoleForm({ initial, onSubmit, onCancel }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
-        <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
+        <button type="button" className="sysmgmt-btn" onClick={onCancel}>取消</button>
+        <button type="submit" className="sysmgmt-btn primary">保存</button>
       </div>
     </form>
   );
@@ -440,7 +440,7 @@ function UserForm({ initial, departments, roles, onSubmit, onCancel }: any) {
           <label className="block text-sm font-medium mb-1">角色</label>
           <div className="flex flex-wrap gap-2">
             {roles.map((r: any) => (
-              <label key={r.id} className="flex items-center gap-1 cursor-pointer">
+              <label key={r.id} className="sysmgmt-perm-item">
                 <input type="checkbox" checked={form.roleIds?.includes(r.id)} onChange={(e) => {
                   const newRoles = e.target.checked ? [...(form.roleIds || []), r.id] : (form.roleIds || []).filter((id: string) => id !== r.id);
                   setForm({ ...form, roleIds: newRoles });
@@ -452,8 +452,8 @@ function UserForm({ initial, departments, roles, onSubmit, onCancel }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
-        <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
+        <button type="button" className="sysmgmt-btn" onClick={onCancel}>取消</button>
+        <button type="submit" className="sysmgmt-btn primary">保存</button>
       </div>
     </form>
   );
