@@ -44,8 +44,7 @@ export default function PendingRechargePanel({ token, customers, onError }: {
 
   // 端口与推广账户选项
   useEffect(() => {
-    fetch(`/api/channels/all`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
+    apiRequest<any[]>(`/channels/all`, token)
       .then((d) => { if (Array.isArray(d)) setChannels(d); })
       .catch(() => {});
   }, [token]);
@@ -55,7 +54,6 @@ export default function PendingRechargePanel({ token, customers, onError }: {
     const valid = customers.filter((c: any) => c.agentId);
     Promise.allSettled([
       ...valid.map((item: any) => apiRequest(`/customers/${item.id}/promotion-accounts`, token)),
-      ...customers.map((item: any) => apiRequest(`/suppliers/${item.id}/promotion-accounts`, token).catch(() => null)),
     ]).then((results) => {
       const list: any[] = [];
       results.forEach((r) => {

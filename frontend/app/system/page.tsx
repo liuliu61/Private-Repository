@@ -33,7 +33,7 @@ export default function SystemManagementPage() {
   const loadDepartments = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest('departments?tree=true', getToken());
+      const res = await apiRequest('/departments?tree=true', getToken());
       setDepartments(res || []);
     } catch (e) { console.error(e); }
     setLoading(false);
@@ -42,7 +42,7 @@ export default function SystemManagementPage() {
   const loadRoles = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest('roles', getToken());
+      const res = await apiRequest('/roles', getToken());
       setRoles(res.items || []);
     } catch (e) { console.error(e); }
     setLoading(false);
@@ -51,7 +51,7 @@ export default function SystemManagementPage() {
   const loadUsers = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest('users?page=1&pageSize=100', getToken());
+      const res = await apiRequest('/users?page=1&pageSize=100', getToken());
       setUsers(res.items || []);
     } catch (e) { console.error(e); }
     setLoading(false);
@@ -59,7 +59,7 @@ export default function SystemManagementPage() {
 
   const loadPermissions = async () => {
     try {
-      const res = await apiRequest('roles/permissions', getToken());
+      const res = await apiRequest('/roles/permissions', getToken());
       setPermissions(res || {});
     } catch (e) { console.error(e); }
   };
@@ -67,9 +67,9 @@ export default function SystemManagementPage() {
   const saveDepartment = async (data: any) => {
     try {
       if (editingDept) {
-        await apiRequest(`departments/${editingDept.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
+        await apiRequest(`/departments/${editingDept.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
       } else {
-        await apiRequest('departments', getToken(), { method: 'POST', body: JSON.stringify(data) });
+        await apiRequest('/departments', getToken(), { method: 'POST', body: JSON.stringify(data) });
       }
       setShowDeptModal(false);
       loadDepartments();
@@ -79,9 +79,9 @@ export default function SystemManagementPage() {
   const saveRole = async (data: any) => {
     try {
       if (editingRole) {
-        await apiRequest(`roles/${editingRole.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
+        await apiRequest(`/roles/${editingRole.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
       } else {
-        await apiRequest('roles', getToken(), { method: 'POST', body: JSON.stringify(data) });
+        await apiRequest('/roles', getToken(), { method: 'POST', body: JSON.stringify(data) });
       }
       setShowRoleModal(false);
       loadRoles();
@@ -91,9 +91,9 @@ export default function SystemManagementPage() {
   const saveUser = async (data: any) => {
     try {
       if (editingUser) {
-        await apiRequest(`users/${editingUser.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
+        await apiRequest(`/users/${editingUser.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
       } else {
-        await apiRequest('users', getToken(), { method: 'POST', body: JSON.stringify(data) });
+        await apiRequest('/users', getToken(), { method: 'POST', body: JSON.stringify(data) });
       }
       setShowUserModal(false);
       loadUsers();
@@ -103,7 +103,7 @@ export default function SystemManagementPage() {
   const deleteDepartment = async (id: string) => {
     if (!confirm('确定删除该部门？')) return;
     try {
-      await apiRequest(`departments/${id}`, getToken(), { method: 'DELETE' });
+      await apiRequest(`/departments/${id}`, getToken(), { method: 'DELETE' });
       loadDepartments();
     } catch (e: any) { alert(e.message || '删除失败'); }
   };
@@ -111,7 +111,7 @@ export default function SystemManagementPage() {
   const deleteRole = async (id: string) => {
     if (!confirm('确定删除该角色？')) return;
     try {
-      await apiRequest(`roles/${id}`, getToken(), { method: 'DELETE' });
+      await apiRequest(`/roles/${id}`, getToken(), { method: 'DELETE' });
       loadRoles();
     } catch (e: any) { alert(e.message || '删除失败'); }
   };
@@ -119,7 +119,7 @@ export default function SystemManagementPage() {
   const deleteUser = async (id: string) => {
     if (!confirm('确定删除该用户？')) return;
     try {
-      await apiRequest(`users/${id}`, getToken(), { method: 'DELETE' });
+      await apiRequest(`/users/${id}`, getToken(), { method: 'DELETE' });
       loadUsers();
     } catch (e: any) { alert(e.message || '删除失败'); }
   };
@@ -127,7 +127,7 @@ export default function SystemManagementPage() {
   const openPermModal = async (role: any) => {
     setEditingRole(role);
     await loadPermissions();
-    const roleDetail = await apiRequest(`roles/${role.id}`, getToken());
+    const roleDetail = await apiRequest(`/roles/${role.id}`, getToken());
     const perms = roleDetail?.permissions?.map((p: any) => p.permissionId) || [];
     setSelectedRolePerms(perms);
     setShowPermModal(true);
@@ -135,7 +135,7 @@ export default function SystemManagementPage() {
 
   const savePermissions = async () => {
     try {
-      await apiRequest(`roles/${editingRole.id}/permissions`, getToken(), {
+      await apiRequest(`/roles/${editingRole.id}/permissions`, getToken(), {
         method: 'PUT',
         body: JSON.stringify({ permissionIds: selectedRolePerms }),
       });
@@ -202,7 +202,7 @@ export default function SystemManagementPage() {
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold">角色列表</h2>
             <div className="flex gap-2">
-              <button className="bg-gray-500 text-white px-4 py-2 rounded-lg" onClick={() => apiRequest('roles/permissions/init', getToken(), { method: 'POST' }).then(() => alert('权限初始化完成'))}>
+              <button className="bg-gray-500 text-white px-4 py-2 rounded-lg" onClick={() => apiRequest('/roles/permissions/init', getToken(), { method: 'POST' }).then(() => alert('权限初始化完成'))}>
                 初始化权限
               </button>
               <button className="bg-blue-500 text-white px-4 py-2 rounded-lg" onClick={() => { setEditingRole(null); setShowRoleModal(true); }}>
@@ -283,21 +283,21 @@ export default function SystemManagementPage() {
       {/* 部门弹窗 */}
       {showDeptModal && (
         <Modal title={editingDept ? '编辑部门' : '新增部门'} onClose={() => setShowDeptModal(false)}>
-          <DepartmentForm initial={editingDept} departments={departments} onSubmit={saveDepartment} />
+          <DepartmentForm initial={editingDept} departments={departments} onSubmit={saveDepartment} onCancel={() => setShowDeptModal(false)} />
         </Modal>
       )}
 
       {/* 角色弹窗 */}
       {showRoleModal && (
         <Modal title={editingRole ? '编辑角色' : '新增角色'} onClose={() => setShowRoleModal(false)}>
-          <RoleForm initial={editingRole} onSubmit={saveRole} />
+          <RoleForm initial={editingRole} onSubmit={saveRole} onCancel={() => setShowRoleModal(false)} />
         </Modal>
       )}
 
       {/* 用户弹窗 */}
       {showUserModal && (
         <Modal title={editingUser ? '编辑用户' : '新增用户'} onClose={() => setShowUserModal(false)}>
-          <UserForm initial={editingUser} departments={departments} roles={roles} onSubmit={saveUser} />
+          <UserForm initial={editingUser} departments={departments} roles={roles} onSubmit={saveUser} onCancel={() => setShowUserModal(false)} />
         </Modal>
       )}
 
@@ -339,10 +339,10 @@ function Modal({ title, children, onClose, wide }: any) {
   );
 }
 
-function DepartmentForm({ initial, departments, onSubmit }: any) {
+function DepartmentForm({ initial, departments, onSubmit, onCancel }: any) {
   const [form, setForm] = useState({ name: '', code: '', parentId: '', sort: 0, remark: '', ...initial });
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit({ ...form, parentId: form.parentId || undefined }); }}>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">部门名称 *</label>
@@ -365,14 +365,14 @@ function DepartmentForm({ initial, departments, onSubmit }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={() => window.location.reload()}>取消</button>
+        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
         <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
       </div>
     </form>
   );
 }
 
-function RoleForm({ initial, onSubmit }: any) {
+function RoleForm({ initial, onSubmit, onCancel }: any) {
   const [form, setForm] = useState({ code: '', name: '', description: '', dataScope: 'ALL', ...initial });
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
@@ -399,17 +399,17 @@ function RoleForm({ initial, onSubmit }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={() => window.location.reload()}>取消</button>
+        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
         <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
       </div>
     </form>
   );
 }
 
-function UserForm({ initial, departments, roles, onSubmit }: any) {
+function UserForm({ initial, departments, roles, onSubmit, onCancel }: any) {
   const [form, setForm] = useState({ username: '', password: '', displayName: '', phone: '', email: '', departmentId: '', roleIds: [] as string[], status: 'ACTIVE', ...initial });
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
+    <form onSubmit={(e) => { e.preventDefault(); const deptId = form.departmentId || undefined; onSubmit({ ...form, departmentId: deptId }); }}>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">用户名 *</label>
@@ -452,7 +452,7 @@ function UserForm({ initial, departments, roles, onSubmit }: any) {
         </div>
       </div>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="px-4 py-2 border rounded-lg" onClick={() => window.location.reload()}>取消</button>
+        <button type="button" className="px-4 py-2 border rounded-lg" onClick={onCancel}>取消</button>
         <button type="submit" className="px-4 py-2 bg-blue-500 text-white rounded-lg">保存</button>
       </div>
     </form>

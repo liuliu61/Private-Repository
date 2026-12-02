@@ -65,8 +65,7 @@ export default function RechargeRecordsPanel({ token, customers, onError }: {
 
   useEffect(() => { load(1, pageSize); /* eslint-disable-next-line */ }, [searchVersion]);
   useEffect(() => {
-    fetch(`/api/channels/all`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
+    apiRequest<any[]>(`/channels/all`, token)
       .then((d) => { if (Array.isArray(d)) setChannels(d); })
       .catch(() => {});
   }, [token]);

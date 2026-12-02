@@ -32,7 +32,7 @@ export default function ReceiveRefundsPage() {
   const loadRefunds = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest('receive-refunds?page=1&pageSize=100', getToken());
+      const res = await apiRequest('/receive-refunds?page=1&pageSize=100', getToken());
       setRefunds(res.items || []);
     } catch (e) { console.error(e); }
     setLoading(false);
@@ -40,21 +40,21 @@ export default function ReceiveRefundsPage() {
 
   const loadReceiveRecords = async () => {
     try {
-      const res = await apiRequest('receive-records?page=1&pageSize=100&status=POSTED', getToken());
+      const res = await apiRequest('/receive-records?page=1&pageSize=100&status=CONFIRMED', getToken());
       setReceiveRecords(res.items || []);
     } catch (e) { console.error(e); }
   };
 
   const loadCustomers = async () => {
     try {
-      const res = await apiRequest('customers?page=1&pageSize=100', getToken());
+      const res = await apiRequest('/customers?page=1&pageSize=100', getToken());
       setCustomers(res.items || []);
     } catch (e) { console.error(e); }
   };
 
   const createRefund = async (data: any) => {
     try {
-      await apiRequest('receive-refunds', getToken(), { method: 'POST', body: JSON.stringify(data) });
+      await apiRequest('/receive-refunds', getToken(), { method: 'POST', body: JSON.stringify(data) });
       setShowModal(false);
       loadRefunds();
     } catch (e: any) { alert(e.message || '创建失败'); }
@@ -63,7 +63,7 @@ export default function ReceiveRefundsPage() {
   const approve = async (id: string) => {
     if (!confirm('确定审批通过？')) return;
     try {
-      await apiRequest(`receive-refunds/${id}/approve`, getToken(), { method: 'POST', body: JSON.stringify({}) });
+      await apiRequest(`/receive-refunds/${id}/approve`, getToken(), { method: 'POST', body: JSON.stringify({}) });
       loadRefunds();
     } catch (e: any) { alert(e.message || '操作失败'); }
   };
@@ -72,7 +72,7 @@ export default function ReceiveRefundsPage() {
     const reason = prompt('请输入驳回原因');
     if (!reason) return;
     try {
-      await apiRequest(`receive-refunds/${id}/reject`, getToken(), { method: 'POST', body: JSON.stringify({ reason }) });
+      await apiRequest(`/receive-refunds/${id}/reject`, getToken(), { method: 'POST', body: JSON.stringify({ reason }) });
       loadRefunds();
     } catch (e: any) { alert(e.message || '操作失败'); }
   };
@@ -80,7 +80,7 @@ export default function ReceiveRefundsPage() {
   const execute = async (id: string) => {
     if (!confirm('确定执行退款？将扣减客户钱包余额。')) return;
     try {
-      await apiRequest(`receive-refunds/${id}/execute`, getToken(), { method: 'POST' });
+      await apiRequest(`/receive-refunds/${id}/execute`, getToken(), { method: 'POST' });
       loadRefunds();
     } catch (e: any) { alert(e.message || '执行失败'); }
   };
@@ -88,7 +88,7 @@ export default function ReceiveRefundsPage() {
   const remove = async (id: string) => {
     if (!confirm('确定删除该退款申请？')) return;
     try {
-      await apiRequest(`receive-refunds/${id}`, getToken(), { method: 'DELETE' });
+      await apiRequest(`/receive-refunds/${id}`, getToken(), { method: 'DELETE' });
       loadRefunds();
     } catch (e: any) { alert(e.message || '删除失败'); }
   };

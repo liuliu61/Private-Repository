@@ -93,7 +93,11 @@ export class BusinessService {
 
   async createCustomer(dto: CreateCustomerDto, context: AccessContext) {
     let agentId = dto.agentId ?? (await this.scope.getOrganizationIds(context))?.[0];
-    if (!agentId && this.scope.isSuperAdmin(context)) { const defOrg = await this.prisma.organization.findFirst({ where: { code: 'DEFAULT' } }); agentId = defOrg?.id; }
+    if (!agentId && this.scope.isSuperAdmin(context)) {
+      const defOrg = await this.prisma.organization.findFirst({ where: { code: 'DEFAULT' } })
+        ?? await this.prisma.organization.findFirst({ where: { status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
+      agentId = defOrg?.id;
+    }
     if (!agentId) throw new BadRequestException('请先配置客户所属组织');
     if (agentId) await this.scope.assertOrganizationAccess(agentId, context);
     const customer = await this.prisma.customer.create({ data: { customerCode: dto.customerCode, name: dto.name, fullName: dto.fullName, salesPerson: dto.salesPerson?.trim() || null, contact: dto.contact, phone: dto.phone, departmentId: dto.departmentId, agentId, remark: dto.remark } });

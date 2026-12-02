@@ -81,9 +81,9 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
 
   const orgColumns = [
     { title: '组织名称', dataIndex: 'name', key: 'name', width: 200 },
-    { title: '组织编码', dataIndex: 'orgCode', key: 'orgCode', width: 150 },
-    { title: '组织类型', dataIndex: 'orgType', key: 'orgType', width: 150, render: (v: string) => {
-      const map: Record<string, string> = { PLATFORM: '平台', AGENT: '一级代理', SECONDARY_AGENT: '二级代理', CUSTOMER: '客户' };
+    { title: '组织编码', dataIndex: 'code', key: 'code', width: 150 },
+    { title: '组织类型', dataIndex: 'type', key: 'type', width: 150, render: (v: string) => {
+      const map: Record<string, string> = { PLATFORM: '平台', PRIMARY_AGENT: '一级代理', SECONDARY_AGENT: '二级代理', CUSTOMER: '客户' };
       return <Tag color="blue">{map[v] || v}</Tag>;
     }},
     { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (v: string) => <Tag color={v === 'ACTIVE' ? 'green' : 'default'}>{v === 'ACTIVE' ? '正常' : '停用'}</Tag> },
