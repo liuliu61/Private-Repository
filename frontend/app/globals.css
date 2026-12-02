@@ -8,8 +8,8 @@
 :root {
   /* 玻璃基础 */
   --lg-blur: 24px;
-  --lg-bg: rgba(255, 255, 255, 0.055);
-  --lg-bg-soft: rgba(255, 255, 255, 0.035);
+  --lg-bg: rgba(255, 255, 255, 0.072);
+  --lg-bg-soft: rgba(255, 255, 255, 0.045);
   --lg-bg-strong: rgba(255, 255, 255, 0.085);
   --lg-bg-hover: rgba(255, 255, 255, 0.11);
   --lg-rim: inset 2px 2px 2px rgba(255, 255, 255, 0.26), inset -2px -2px 2px rgba(255, 255, 255, 0.09);

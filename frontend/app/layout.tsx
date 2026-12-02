@@ -15,7 +15,7 @@ const liquidGlassTheme = {
     colorWarning: '#fbbf24',
     colorError: '#fb7185',
     colorBgBase: '#05070f',
-    colorBgContainer: 'rgba(255,255,255,0.055)',
+    colorBgContainer: 'rgba(255,255,255,0.072)',
     colorBgElevated: 'rgba(16,22,42,0.92)',
     colorBgLayout: 'transparent',
     colorBgSpotlight: 'rgba(20,27,48,0.95)',
@@ -66,7 +66,7 @@ const liquidGlassTheme = {
       fixedHeaderSortActiveBg: 'rgba(255,255,255,0.07)',
     },
     Card: {
-      colorBgContainer: 'rgba(255,255,255,0.055)',
+      colorBgContainer: 'rgba(255,255,255,0.072)',
       headerBg: 'transparent',
       headerFontSize: 15,
     },
