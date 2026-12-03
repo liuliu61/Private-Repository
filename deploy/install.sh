@@ -63,7 +63,7 @@ npm config set registry https://registry.npmmirror.com
 
 log "安装后端依赖（约 2-5 分钟）"
 cd backend
-npm ci
+npm install
 npx prisma generate
 
 log "执行数据库迁移"
@@ -75,7 +75,7 @@ npm run build
 
 log "安装前端依赖（约 3-8 分钟）"
 cd ../frontend
-npm ci
+npm install
 
 log "构建前端（约 2-5 分钟）"
 NODE_OPTIONS="--max-old-space-size=2048" npm run build
