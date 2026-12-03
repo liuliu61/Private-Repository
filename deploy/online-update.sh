@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# ============================================================
+# 代理商财务系统 · 一键上线脚本
+#
+# 在服务器上执行：
+#   cd /www/wwwroot/agent-finance
+#   bash deploy/online-update.sh
+#
+# 它会依次完成：拉代码 → 备份数据库 → 装依赖 → 生成 Prisma Client
+#              → 加 theme_pref 列 → 构建前后端 → 重启 → 健康检查
+#
+# 可选环境变量：
+#   APP_DIR=/www/wwwroot/agent-finance   项目目录
+#   BRANCH=feature/public-private-invoice-flow
+#   SKIP_BACKUP=1                        跳过自动备份（先在宝塔手动备份过再用）
+# ============================================================
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-/www/wwwroot/agent-finance}"
+BRANCH="${BRANCH:-feature/public-private-invoice-flow}"
+BACKUP_DIR="${BACKUP_DIR:-/www/backup/agent-finance}"
+SKIP_BACKUP="${SKIP_BACKUP:-0}"
+
+c_info=$'\033[36m'; c_ok=$'\033[32m'; c_err=$'\033[31m'; c_off=$'\033[0m'
+step() { printf '\n%s==> %s%s\n' "$c_info" "$*" "$c_off"; }
+ok()   { printf '%s  ✓ %s%s\n' "$c_ok" "$*" "$c_off"; }
+warn() { printf '%s  ! %s%s\n' $'\033[33m' "$*" "$c_off"; }
+die()  { printf '\n%s  ✗ %s%s\n\n' "$c_err" "$*" "$c_off" >&2; exit 1; }
+
+cd "$APP_DIR" 2>/dev/null || die "找不到项目目录：$APP_DIR"
+
+[ -f backend/.env ]  || die "缺少 backend/.env，请先按 DEPLOY.md 配置"
+[ -f frontend/.env ] || die "缺少 frontend/.env，请先按 DEPLOY.md 配置"
+command -v node >/dev/null || die "找不到 node，请确认已安装 Node.js"
+command -v npm  >/dev/null || die "找不到 npm，请确认已安装 Node.js"
+command -v pm2  >/dev/null || die "找不到 pm2，请在宝塔 PM2 管理器里安装"
+
+step "0/7 记录当前版本（回滚用）"
+PREV_COMMIT="$(git rev-parse --short HEAD)"
+ok "当前版本：$PREV_COMMIT"
+
+step "1/7 拉取最新代码"
+git pull --ff-only origin "$BRANCH" || die "git pull 失败：服务器上有未提交改动或网络不通，请先处理"
+ok "代码已更新到 $(git rev-parse --short HEAD)"
+
+step "2/7 备份数据库"
+if [ "$SKIP_BACKUP" = "1" ]; then
+  warn "已按 SKIP_BACKUP=1 跳过（请确认已在宝塔面板手动备份）"
+elif ! command -v mysqldump >/dev/null; then
+  warn "服务器上没有 mysqldump，跳过自动备份"
+  warn "请务必先在 宝塔 → 数据库 → 备份 手动备份一次，再继续"
+else
+  mapfile -d '' DB_PARTS < <(cd backend && node -e '
+    const fs=require("fs");
+    const line=fs.readFileSync(".env","utf8").split(/\r?\n/).find(l=>l.trim().startsWith("DATABASE_URL"));
+    let url=line.slice(line.indexOf("=")+1).trim().replace(/^["\x27]|["\x27]$/g,"");
+    const u=new URL(url);
+    process.stdout.write([u.hostname,u.port||"3306",decodeURIComponent(u.username),decodeURIComponent(u.password),u.pathname.replace(/^\//,"")].join("\0"));
+  ')
+  DB_HOST="${DB_PARTS[0]}"; DB_PORT="${DB_PARTS[1]}"; DB_USER="${DB_PARTS[2]}"; DB_PASS="${DB_PARTS[3]}"; DB_NAME="${DB_PARTS[4]}"
+  [ -n "${DB_NAME:-}" ] || die "无法从 backend/.env 解析 DATABASE_URL"
+  mkdir -p "$BACKUP_DIR"
+  BACKUP_FILE="$BACKUP_DIR/before-$(date +%Y%m%d-%H%M%S).sql"
+  MYSQL_PWD="$DB_PASS" mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" \
+    --single-transaction --no-tablespaces --skip-lock-tables "$DB_NAME" > "$BACKUP_FILE" \
+    || die "数据库备份失败，已中止（未做任何改动）"
+  ok "已备份到 $BACKUP_FILE（$(du -h "$BACKUP_FILE" | cut -f1)）"
+fi
+
+step "3/7 安装依赖"
+(cd backend && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund)) || die "后端依赖安装失败"
+ok "后端依赖完成"
+(cd frontend && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund)) || die "前端依赖安装失败"
+ok "前端依赖完成"
+
+step "4/7 生成 Prisma Client（必须，否则新字段不生效）"
+(cd backend && npx prisma generate) || die "prisma generate 失败"
+ok "Prisma Client 已生成"
+
+step "5/7 数据库加列 users.theme_pref"
+(cd backend && node scripts/db-add-theme-pref.mjs) || die "数据库变更失败，已中止（服务仍运行旧版本）"
+
+step "6/7 构建前后端"
+(cd backend && npm run build) || die "后端构建失败"
+ok "后端构建完成"
+(
+  cd frontend
+  set -a; . ./.env; set +a
+  NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}" npm run build
+) || die "前端构建失败"
+ok "前端构建完成"
+
+step "7/7 重启服务并检查"
+if pm2 describe agent-backend >/dev/null 2>&1; then
+  pm2 reload ecosystem.config.js --update-env
+else
+  pm2 start ecosystem.config.js
+fi
+ok "pm2 已重启"
+
+printf '  等待服务就绪'
+READY=0
+for i in $(seq 1 40); do
+  sleep 2
+  if curl -fsS --max-time 3 http://127.0.0.1:3001/api/health >/dev/null 2>&1 \
+     && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3003/login; then
+    READY=1; break
+  fi
+  printf '.'
+done
+printf '\n'
+[ "$READY" = "1" ] || die "服务未在 80 秒内就绪，请执行 pm2 logs agent-backend --lines 60 查看原因"
+
+ok "后端 http://127.0.0.1:3001/api/health 正常"
+ok "前端 http://127.0.0.1:3003/login 正常"
+
+printf '\n%s🎉 上线完成%s\n' "$c_ok" "$c_off"
+printf '   版本：%s\n' "$(git rev-parse --short HEAD)"
+printf '   回滚：bash deploy/rollback.sh %s\n\n' "$PREV_COMMIT"
