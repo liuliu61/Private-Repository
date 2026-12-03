@@ -1137,12 +1137,32 @@ h1 {
 .ant-tooltip-arrow::before { background: rgba(20, 27, 48, 0.95) !important; }
 
 .ant-message-notice-content {
-  background: rgba(16, 22, 42, 0.9) !important;
+  background: rgba(16, 22, 42, 0.96) !important;
   backdrop-filter: blur(24px);
   border-radius: 14px !important;
-  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55) !important;
-  color: var(--text-1) !important;
+  color: #ffffff !important;
+}
+
+.ant-message-notice-content .ant-message-custom-content,
+.ant-message-notice-content .ant-message-custom-content span,
+.ant-message-notice-content .ant-message-custom-content .anticon + span {
+  color: #ffffff !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+
+.ant-message-notice-content .ant-message-custom-content.ant-message-error > .anticon {
+  color: #ff6b6b !important;
+}
+
+.ant-message-notice-content .ant-message-custom-content.ant-message-success > .anticon {
+  color: #4ade80 !important;
+}
+
+.ant-message-notice-content .ant-message-custom-content.ant-message-warning > .anticon {
+  color: #fbbf24 !important;
 }
 
 .ant-notification-notice {
