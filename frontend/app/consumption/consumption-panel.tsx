@@ -98,7 +98,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <Space wrap>
           <Select style={{ width: 240 }} placeholder="按客户筛选" value={filterCustomer} onChange={setFilterCustomer} allowClear options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
-          <DatePicker.RangePicker onChange={(_, dateStrings) => setFilterDate(dateStrings[0] && dateStrings[1] ? [dateStrings[0], dateStrings[1]] : null)} />
+          <DatePicker.RangePicker format="YYYY年MM月DD日" onChange={(_, dateStrings) => setFilterDate(dateStrings[0] && dateStrings[1] ? [dateStrings[0], dateStrings[1]] : null)} />
         </Space>
 
         {overview && (
@@ -107,7 +107,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总现金消耗" value={formatMoney(overview.totalCash)} prefix="¥" /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总返点" value={formatMoney(overview.totalRebate)} /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="总服务成本" value={formatMoney(overview.totalServiceCost)} prefix="¥" /></Card></Col>
-            <Col xs={12} sm={8} lg={4}><Card><Statistic title="总毛利" value={formatMoney(overview.totalProfit)} prefix="¥" valueStyle={{ color: parseFloat(overview.totalProfit) >= 0 ? '#3f8600' : '#cf1322' }} /></Card></Col>
+            <Col xs={12} sm={8} lg={4}><Card><Statistic title="总毛利" value={formatMoney(overview.totalProfit)} prefix="¥" valueStyle={{ color: parseFloat(overview.totalProfit) >= 0 ? '#5fd48a' : '#ff8a95' }} /></Card></Col>
             <Col xs={12} sm={8} lg={4}><Card><Statistic title="毛利率" value={profitRate} suffix="%" /></Card></Col>
           </Row>
         )}
@@ -118,7 +118,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
               { title: '排名', key: 'rank', render: (_: unknown, __: unknown, index: number) => index + 1, width: 60 },
               { title: '客户', dataIndex: 'customerName' },
               { title: '消耗(币)', dataIndex: 'creditAmount', render: (v: string) => formatMoney(v) },
-              { title: '毛利', dataIndex: 'profit', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#3f8600' : '#cf1322' }}>¥{formatMoney(v)}</span> },
+              { title: '毛利', dataIndex: 'profit', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#5fd48a' : '#ff8a95' }}>¥{formatMoney(v)}</span> },
             ]} />
           </Card>
         )}
@@ -132,7 +132,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             { title: '现金消耗', dataIndex: 'cashAmount', render: (v: string) => `¥${formatMoney(v)}`, width: 120 },
             { title: '返点', dataIndex: 'rebateAmount', render: (v: string) => formatMoney(v), width: 100 },
             { title: '服务成本', dataIndex: 'serviceCost', render: (v: string) => `¥${formatMoney(v)}`, width: 110 },
-            { title: '毛利', dataIndex: 'profitAmount', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#3f8600' : '#cf1322' }}>¥{formatMoney(v)}</span>, width: 110 },
+            { title: '毛利', dataIndex: 'profitAmount', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#5fd48a' : '#ff8a95' }}>¥{formatMoney(v)}</span>, width: 110 },
             { title: '操作', key: 'action', width: 80, render: (_: unknown, row: ConsumptionRecord) => <Button type="link" size="small" danger onClick={() => void handleDelete(row.id)}>删除</Button> },
           ]} />
         </Card>
@@ -144,7 +144,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             <Select placeholder="请选择客户" options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
           </Form.Item>
           <Form.Item name="consumptionDate" label="消耗日期" rules={[{ required: true, message: '请选择消耗日期' }]}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker style={{ width: '100%' }} format="YYYY年MM月DD日" />
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}><Form.Item name="creditAmount" label="消耗(币)" rules={[{ required: true, message: '请输入消耗币数' }]}><InputNumber style={{ width: '100%' }} min={0} placeholder="账户币消耗" /></Form.Item></Col>

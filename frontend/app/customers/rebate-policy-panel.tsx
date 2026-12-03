@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
 import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography, Tabs } from 'antd';
 
@@ -54,12 +55,13 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
   const customers = localCustomers.length > 0 ? localCustomers : propCustomers;
 
   useEffect(() => { if (!customerId && customers[0]) setCustomerId(customers[0].id); }, [customerId, customers]);
+  useAutoRefresh(() => { if (!token) return; apiRequest<any>('/ad-accounts?page=1&pageSize=100', token).then((res: any) => { const list = Array.isArray(res) ? res : (res.items || []); setAccounts(list); }).catch(() => {}); }, [token]);
 
   // 加载广告主体列表
   useEffect(() => {
     async function loadSubjects() {
       try {
-        const res = await apiRequest<{ items: AdSubject[] } | AdSubject[]>('/ad-subjects?page=1&pageSize=200', token);
+        const res = await apiRequest<{ items: AdSubject[] } | AdSubject[]>('/ad-subjects?page=1&pageSize=100', token);
         const list = Array.isArray(res) ? res : (res.items || []);
         setSubjects(list);
       } catch { setSubjects([]); }
@@ -71,7 +73,7 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
   useEffect(() => {
     async function loadAccounts() {
       try {
-        const res = await apiRequest<{ items: AdAccount[] } | AdAccount[]>('/ad-accounts?page=1&pageSize=200', token);
+        const res = await apiRequest<{ items: AdAccount[] } | AdAccount[]>('/ad-accounts?page=1&pageSize=100', token);
         const list = Array.isArray(res) ? res : (res.items || []);
         setAccounts(list);
       } catch { setAccounts([]); }
@@ -96,7 +98,7 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
       if (dimension === 'subject' && subjectId) currentParams.set('subjectId', subjectId);
       if (dimension === 'account' && subjectId) currentParams.set('subjectId', subjectId);
       if (dimension === 'account' && accountId) currentParams.set('accountId', accountId);
-      try { setCurrent(await apiRequest<Policy>(`/customers/${id}/rebate-policy?${currentParams.toString()}`, token)); } catch { setCurrent(null); }
+      try { const p = await apiRequest<Policy & { empty?: boolean }>(`/customers/${id}/rebate-policy?${currentParams.toString()}`, token); setCurrent(p && !p.empty ? p : null); } catch { setCurrent(null); }
     } catch (error) { onError(error instanceof Error ? error.message : '返点政策查询失败'); }
     finally { setLoading(false); }
   }

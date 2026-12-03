@@ -4,11 +4,26 @@ import { randomUUID } from 'node:crypto';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { CompleteInvoiceTaskDto, CreateCustomerInvoiceProfileDto, InvoiceTaskQueryDto, InvoiceTaskRejectDto, InvoiceTaskReviewDto, UpdateCustomerInvoiceProfileDto, UpdateInvoiceTaskDto } from './business.dto';
+import { CompleteInvoiceTaskDto, CreateCustomerInvoiceProfileDto, CreateInvoiceTaskDto, InvoiceTaskQueryDto, InvoiceTaskRejectDto, InvoiceTaskReviewDto, UpdateCustomerInvoiceProfileDto, UpdateInvoiceTaskDto } from './business.dto';
 
 @Injectable()
 export class PublicInvoiceTaskService {
   constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService) {}
+
+  async createTask(dto: CreateInvoiceTaskDto, context: AccessContext) {
+    this.assertManage(context);
+    const customer = await this.assertCustomer(dto.customerId, context);
+    const amount = toMoney(dto.invoiceAmount, '需开票金额');
+    if (amount.lte(0)) throw new BadRequestException('需开票金额必须大于0');
+    const publicAmount = dto.publicAmount ? toMoney(dto.publicAmount, '对公入账金额') : amount;
+    if (publicAmount.lte(0)) throw new BadRequestException('对公入账金额必须大于0');
+    if (amount.gt(publicAmount)) throw new BadRequestException('需开票金额不能超过对公入账金额');
+    const profile = await this.resolveProfile(dto.customerId, dto.invoiceProfileId, context);
+    const snapshot = profile ? { titleName: profile.titleName, taxpayerCode: profile.taxpayerCode, address: profile.address, phone: profile.phone, bankName: profile.bankName, bankAccount: profile.bankAccount, invoiceContent: profile.defaultInvoiceContent } : {};
+    const task = await this.prisma.invoiceTask.create({ data: { taskNo: this.generateInvoiceTaskNo(), organizationId: customer.agentId!, customerId: customer.id, publicAmount, invoiceAmount: amount, invoiceProfileId: dto.invoiceProfileId || null, payerAccount: dto.payerAccount?.trim() || null, ...snapshot, remark: dto.remark?.trim() || null, createdBy: context.sub }, include: this.include() });
+    await this.audit(this.prisma, context, customer.agentId!, task.id, 'INVOICE_TASK_CREATE', null, { invoiceAmount: moneyToString(amount), publicAmount: moneyToString(publicAmount), customerId: customer.id });
+    return this.view(task);
+  }
 
   async list(query: InvoiceTaskQueryDto, context: AccessContext) {
     this.assertView(context);
@@ -18,7 +33,7 @@ export class PublicInvoiceTaskService {
       createdBy: this.canProcessAllTasks(context) ? undefined : context.sub,
       customerId: query.customerId,
       status: query.status,
-      OR: query.keyword ? [{ taskNo: { contains: query.keyword, mode: 'insensitive' } }, { payerName: { contains: query.keyword, mode: 'insensitive' } }, { payerAccount: { contains: query.keyword, mode: 'insensitive' } }] : undefined,
+      OR: query.keyword ? [{ taskNo: { contains: query.keyword } }, { payerName: { contains: query.keyword } }, { payerAccount: { contains: query.keyword } }] : undefined,
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.invoiceTask.findMany({ where, include: this.include(), orderBy: [{ createdAt: 'desc' }, { taskNo: 'desc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
@@ -105,7 +120,7 @@ export class PublicInvoiceTaskService {
     this.assertReview(context);
     return this.prisma.$transaction(async (tx) => {
       const task = await this.lockTask(tx, id, context);
-      if (task.status !== InvoiceTaskStatus.REVIEWING) throw new ConflictException('只有审核中的开票任务可以审核通过');
+      if (task.status !== InvoiceTaskStatus.PENDING && task.status !== InvoiceTaskStatus.REVIEWING) throw new ConflictException('只有待开票或审核中的开票任务可以审核通过');
       const updated = await tx.invoiceTask.update({ where: { id }, data: { status: InvoiceTaskStatus.APPROVED, reviewedBy: context.sub, reviewedAt: new Date(), approvalRemark: dto.approvalRemark?.trim() || null }, include: this.include() });
       await this.audit(tx, context, updated.organizationId, id, 'INVOICE_TASK_APPROVE', { status: task.status }, { status: updated.status, approvalRemark: updated.approvalRemark });
       return this.view(updated);
@@ -116,7 +131,7 @@ export class PublicInvoiceTaskService {
     this.assertReview(context);
     return this.prisma.$transaction(async (tx) => {
       const task = await this.lockTask(tx, id, context);
-      if (task.status !== InvoiceTaskStatus.REVIEWING) throw new ConflictException('只有审核中的开票任务可以驳回');
+      if (task.status !== InvoiceTaskStatus.PENDING && task.status !== InvoiceTaskStatus.REVIEWING) throw new ConflictException('只有待开票或审核中的开票任务可以驳回');
       const updated = await tx.invoiceTask.update({ where: { id }, data: { status: InvoiceTaskStatus.REJECTED, reviewedBy: context.sub, reviewedAt: new Date(), rejectReason: dto.rejectReason.trim() }, include: this.include() });
       await this.audit(tx, context, updated.organizationId, id, 'INVOICE_TASK_REJECT', { status: task.status }, { status: updated.status, rejectReason: updated.rejectReason });
       return this.view(updated);
@@ -147,9 +162,11 @@ export class PublicInvoiceTaskService {
     });
   }
 
+  private generateInvoiceTaskNo() { return `IT${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`; }
+
   private include() { return { customer: { select: { id: true, name: true, customerCode: true } }, invoiceProfile: true, receiveRecordDetail: { include: { receiveRecord: { include: { bankTransaction: { select: { transactionNo: true, counterpartyName: true, counterpartyAccount: true } } } } } }, creator: { select: { id: true, displayName: true } }, reviewer: { select: { id: true, displayName: true } }, completer: { select: { id: true, displayName: true } }, invoiceDetails: { orderBy: { createdAt: 'asc' } } } as const; }
   private async findTask(id: string, context: AccessContext) { const task = await this.prisma.invoiceTask.findUnique({ where: { id }, include: this.include() }); if (!task) throw new NotFoundException('开票任务不存在'); await this.scope.assertOrganizationAccess(task.organizationId, context); return task; }
-  private async lockTask(tx: Prisma.TransactionClient, id: string, context: AccessContext) { await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "invoice_tasks" WHERE "id" = ${id}::uuid FOR UPDATE`); const task = await tx.invoiceTask.findUnique({ where: { id }, include: this.include() }); if (!task) throw new NotFoundException('开票任务不存在'); await this.scope.assertOrganizationAccess(task.organizationId, context); return task; }
+  private async lockTask(tx: Prisma.TransactionClient, id: string, context: AccessContext) { await tx.$queryRaw(Prisma.sql`SELECT id FROM invoice_tasks WHERE id = ${id} FOR UPDATE`); const task = await tx.invoiceTask.findUnique({ where: { id }, include: this.include() }); if (!task) throw new NotFoundException('开票任务不存在'); await this.scope.assertOrganizationAccess(task.organizationId, context); return task; }
   private async assertCustomer(customerId: string, context: AccessContext) { const customer = await this.prisma.customer.findUnique({ where: { id: customerId } }); if (!customer) throw new NotFoundException('客户不存在'); if (!customer.agentId) throw new ForbiddenException('客户未配置组织归属'); await this.scope.assertOrganizationAccess(customer.agentId, context); return customer; }
   private async resolveProfile(customerId: string, profileId: string | undefined, context: AccessContext) { if (profileId === undefined) return undefined; if (!profileId) return null; const profile = await this.prisma.customerInvoiceProfile.findUnique({ where: { id: profileId } }); if (!profile || profile.customerId !== customerId) throw new NotFoundException('开票信息不存在'); await this.assertCustomer(customerId, context); return profile; }
   private profileData(dto: CreateCustomerInvoiceProfileDto) { return { titleName: dto.titleName.trim(), taxpayerCode: dto.taxpayerCode?.trim() || null, address: dto.address?.trim() || null, phone: dto.phone?.trim() || null, bankName: dto.bankName?.trim() || null, bankAccount: dto.bankAccount?.trim() || null, defaultInvoiceContent: dto.defaultInvoiceContent?.trim() || null, isDefault: dto.isDefault ?? false, enabled: dto.enabled ?? true }; }

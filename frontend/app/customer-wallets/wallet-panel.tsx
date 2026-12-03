@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
 import { Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
+import { DownloadOutlined } from '@ant-design/icons';
 import { generateWalletAdjustNo, generateWalletOpeningNo, generateCommonBusinessNo } from '../utils/businessNo';
+import { exportCsv } from '../utils/export';
 
 type Customer = { id: string; name: string; customerCode: string };
-type Wallet = { id: string; customerId: string; walletName: string; unit: string; cashBalance: string; groupBalance: string; totalBalance: string; creditLimit: string; creditUsed: string; creditAvailable: string; advanceOutstanding: string; status: string; customer?: Customer };
+type Wallet = { id: string; customerId: string; walletName: string; unit: string; cashBalance: string; cashBalancePublic: string; cashBalancePrivate: string; groupBalance: string; totalBalance: string; creditLimit: string; creditUsed: string; creditAvailable: string; advanceOutstanding: string; status: string; customer?: Customer };
 type WalletTransaction = { id: string; transactionNo: string; businessType: string; businessNo?: string | null; changeAmount: string; balanceBefore: string; balanceAfter: string; operatorId: string; occurredAt: string; remark?: string | null };
 
 const typeName: Record<string, string> = {
@@ -28,7 +31,7 @@ const typeName: Record<string, string> = {
   OTHER: '其他',
 };
 
-const amountColor = (v: string) => v.startsWith('-') ? '#ef4444' : '#10b981';
+const amountColor = (v: string) => v.startsWith('-') ? '#fb7185' : '#34d399';
 const amountText = (v: string) => v.startsWith('-') ? v : `+${v}`;
 
 export default function CustomerWalletPanel({ token, customers, onError }: { token: string; customers: Customer[]; onError: (message: string) => void }) {
@@ -59,6 +62,7 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
   }
 
   useEffect(() => { void refresh(); }, [token, selectedCustomer]);
+  useAutoRefresh(() => { void refresh(); }, [token, selectedCustomer]);
 
   async function create(values: { customerId: string; walletName?: string }) {
     try { await apiRequest('/customer-wallets', token, { method: 'POST', body: JSON.stringify(values) }); setCreateOpen(false); form.resetFields(); await refresh(); }
@@ -84,9 +88,28 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
     actionForm.resetFields();
     // 自动生成业务单号
     const businessNo = type === 'opening' ? generateWalletOpeningNo() : type === 'adjust' ? generateWalletAdjustNo() : generateCommonBusinessNo();
-    actionForm.setFieldsValue({ businessNo });
+    actionForm.setFieldsValue({ businessNo, fundType: 'PRIVATE' });
     setActionOpen(true);
   };
+
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameForm] = Form.useForm();
+
+  const openRename = (wallet: Wallet) => {
+    setSelected(wallet);
+    renameForm.resetFields();
+    renameForm.setFieldsValue({ walletName: wallet.walletName });
+    setRenameOpen(true);
+  };
+
+  async function submitRename(values: { walletName: string }) {
+    if (!selected) return;
+    try {
+      await apiRequest(`/customer-wallets/${selected.id}`, token, { method: 'PATCH', body: JSON.stringify(values) });
+      setRenameOpen(false); renameForm.resetFields();
+      await refresh();
+    } catch (error) { onError(error instanceof Error ? error.message : '钱包名称修改失败'); }
+  }
 
   const openRepay = (wallet: Wallet) => {
     setSelected(wallet);
@@ -126,19 +149,32 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
       await refresh();
     } catch (error) { onError(error instanceof Error ? error.message : '取消授信失败'); }
   }
-  return <Card title="客户钱包" extra={<Space><Select allowClear value={selectedCustomer} onChange={setSelectedCustomer} placeholder="筛选客户" style={{ width: 180 }} options={customers.map((item) => ({ value: item.id, label: `${item.name}（${item.customerCode}）` }))} /><Button type="primary" onClick={() => setCreateOpen(true)}>创建钱包</Button></Space>} loading={loading}>
+  return <Card title="客户钱包" extra={<Space><Select allowClear value={selectedCustomer} onChange={setSelectedCustomer} placeholder="筛选客户" style={{ width: 180 }} options={customers.map((item) => ({ value: item.id, label: `${item.name}（${item.customerCode}）` }))} /><Button icon={<DownloadOutlined />} onClick={() => exportCsv(`客户钱包_${new Date().toISOString().slice(0, 10)}`, [
+    { key: 'customerName', title: '客户名称' },
+    { key: 'walletName', title: '钱包名称' },
+    { key: 'unit', title: '单位' },
+    { key: 'totalBalance', title: '总余额' },
+    { key: 'cashBalance', title: '现金余额' },
+    { key: 'cashBalancePublic', title: '对公余额' },
+    { key: 'cashBalancePrivate', title: '对私余额' },
+    { key: 'groupBalance', title: '集团余额' },
+    { key: 'advanceOutstanding', title: '垫款未还' },
+    { key: 'creditLimit', title: '授信额度' },
+    { key: 'creditAvailable', title: '授信余额' },
+    { key: 'statusLabel', title: '状态' },
+  ], rows.map((row) => ({ ...row, customerName: row.customer?.name || customers.find((item) => item.id === row.customerId)?.name || row.customerId, statusLabel: row.status === 'ACTIVE' ? '正常' : '停用' })))}>导出</Button><Button type="primary" onClick={() => setCreateOpen(true)}>创建钱包</Button></Space>} loading={loading}>
     <Table rowKey="id" dataSource={rows} scroll={{ x: 1200 }} pagination={{ current: 1, pageSize: 20, total, showSizeChanger: false }} columns={[
       { title: '客户名称', width: 140, render: (_: unknown, row: Wallet) => row.customer?.name || customers.find((item) => item.id === row.customerId)?.name || row.customerId },
       { title: '钱包名称', dataIndex: 'walletName', width: 140 },
       { title: '单位', dataIndex: 'unit', width: 70 },
-      { title: '总余额', dataIndex: 'totalBalance', width: 110, render: (v: string) => <span style={{ fontWeight: 700, color: '#1677ff' }}>{v}</span> },
-      { title: '现金余额', dataIndex: 'cashBalance', width: 100 },
+      { title: '总余额', dataIndex: 'totalBalance', width: 110, render: (v: string) => <span style={{ fontWeight: 700, color: '#6ea8ff' }}>{v}</span> },
+      { title: '现金余额', dataIndex: 'cashBalance', width: 100 },{ title: '对公余额', dataIndex: 'cashBalancePublic', width: 100 },{ title: '对私余额', dataIndex: 'cashBalancePrivate', width: 100 },
       { title: '集团余额', dataIndex: 'groupBalance', width: 100 },
-      { title: '垫款未还', dataIndex: 'advanceOutstanding', width: 100, render: (v: string) => <span style={{ color: Number(v) > 0 ? '#ef4444' : undefined, fontWeight: 600 }}>{v}</span> },
+      { title: '垫款未还', dataIndex: 'advanceOutstanding', width: 100, render: (v: string) => <span style={{ color: Number(v) > 0 ? '#fb7185' : undefined, fontWeight: 600 }}>{v}</span> },
       { title: '授信额度', dataIndex: 'creditLimit', width: 100 },
-      { title: '授信余额', dataIndex: 'creditAvailable', width: 100, render: (v: string) => <span style={{ color: '#10b981', fontWeight: 600 }}>{v}</span> },
+      { title: '授信余额', dataIndex: 'creditAvailable', width: 100, render: (v: string) => <span style={{ color: '#34d399', fontWeight: 600 }}>{v}</span> },
       { title: '状态', dataIndex: 'status', width: 80, render: (value: string) => <Tag color={value === 'ACTIVE' ? 'green' : 'default'}>{value === 'ACTIVE' ? '正常' : '停用'}</Tag> },
-      { title: '操作', width: 220, fixed: 'right', render: (_: unknown, row: Wallet) => <Space size={4} wrap><Button type="link" size="small" onClick={() => void showDetail(row)}>详情</Button><Button type="link" size="small" onClick={() => openAction(row, 'opening')}>期初</Button><Button type="link" size="small" onClick={() => openAction(row, 'adjust')}>调整</Button><Button type="link" size="small" onClick={() => openAction(row, 'credit')}>授信</Button><Button type="link" size="small" onClick={() => openAction(row, 'advance')}>垫款</Button></Space> },
+      { title: '操作', width: 220, fixed: 'right', render: (_: unknown, row: Wallet) => <Space size={4} wrap><Button type="link" size="small" onClick={() => void showDetail(row)}>详情</Button><Button type="link" size="small" onClick={() => openRename(row)}>编辑</Button><Button type="link" size="small" onClick={() => openAction(row, 'opening')}>期初</Button><Button type="link" size="small" onClick={() => openAction(row, 'adjust')}>调整</Button><Button type="link" size="small" onClick={() => openAction(row, 'credit')}>授信</Button><Button type="link" size="small" onClick={() => openAction(row, 'advance')}>垫款</Button></Space> },
     ]} />
     <Modal title="创建客户钱包" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消"><Form form={form} layout="vertical" onFinish={create}><Form.Item name="customerId" label="客户" rules={[{ required: true, message: '请选择客户' }]}><Select options={customers.map((item) => ({ value: item.id, label: `${item.name}（${item.customerCode}）` }))} placeholder="请选择客户" /></Form.Item><Form.Item name="walletName" label="钱包名称"><Input maxLength={100} placeholder="默认使用客户名称加钱包" /></Form.Item></Form></Modal>
     <Modal title="钱包详情" open={Boolean(selected) && !actionOpen} onCancel={() => setSelected(null)} footer={null} width={1000}>{selected && <>
@@ -146,15 +182,15 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
         <Descriptions.Item label="客户">{selected.customer?.name || selected.customerId}</Descriptions.Item>
         <Descriptions.Item label="单位">{selected.unit}</Descriptions.Item>
         <Descriptions.Item label="状态"><Tag color={selected.status === 'ACTIVE' ? 'green' : 'default'}>{selected.status === 'ACTIVE' ? '正常' : '停用'}</Tag></Descriptions.Item>
-        <Descriptions.Item label="总余额"><span style={{ fontWeight: 700, color: '#1677ff', fontSize: 15 }}>{selected.totalBalance}</span></Descriptions.Item>
+        <Descriptions.Item label="总余额"><span style={{ fontWeight: 700, color: '#6ea8ff', fontSize: 15 }}>{selected.totalBalance}</span></Descriptions.Item>
         <Descriptions.Item label="现金余额">{selected.cashBalance}</Descriptions.Item>
         <Descriptions.Item label="集团余额">{selected.groupBalance}</Descriptions.Item>
         <Descriptions.Item label="授信额度">{selected.creditLimit}</Descriptions.Item>
         <Descriptions.Item label="授信已使用">{selected.creditUsed}</Descriptions.Item>
-        <Descriptions.Item label="授信余额"><span style={{ color: '#10b981', fontWeight: 600 }}>{selected.creditAvailable}</span></Descriptions.Item>
-        <Descriptions.Item label="垫款未还"><span style={{ color: Number(selected.advanceOutstanding) > 0 ? '#ef4444' : undefined, fontWeight: 600 }}>{selected.advanceOutstanding}</span></Descriptions.Item>
+        <Descriptions.Item label="授信余额"><span style={{ color: '#34d399', fontWeight: 600 }}>{selected.creditAvailable}</span></Descriptions.Item>
+        <Descriptions.Item label="垫款未还"><span style={{ color: Number(selected.advanceOutstanding) > 0 ? '#fb7185' : undefined, fontWeight: 600 }}>{selected.advanceOutstanding}</span></Descriptions.Item>
       </Descriptions>
-      <div style={{ marginTop: 16, marginBottom: 8, fontWeight: 600, color: '#333' }}>流水记录</div>
+      <div style={{ marginTop: 16, marginBottom: 8, fontWeight: 600, color: '#e9eefb' }}>流水记录</div>
       <Table rowKey="id" size="small" pagination={false} dataSource={transactions} scroll={{ x: 900 }} columns={[
         { title: '流水号', dataIndex: 'transactionNo', width: 180 },
         { title: '类型', dataIndex: 'businessType', width: 120, render: (value: string) => <Tag color="blue">{typeName[value] || value}</Tag> },
@@ -169,13 +205,16 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
     <Modal title={actionType === 'opening' ? '录入期初余额' : actionType === 'adjust' ? '钱包调整' : actionType === 'credit' ? '修改授信' : '修改垫款'} open={actionOpen} onCancel={() => setActionOpen(false)} footer={[
       actionType === 'credit' && Number(selected?.creditLimit) > 0 && <Button key="cancelCredit" danger onClick={() => { void cancelCredit(selected as Wallet); setActionOpen(false); }}>取消授信</Button>,
       actionType === 'advance' && Number(selected?.advanceOutstanding) > 0 && <Button key="repay" type="primary" onClick={() => { openRepay(selected as Wallet); setActionOpen(false); }}>还款</Button>,
-      actionType === 'advance' && Number(selected?.advanceOutstanding) > 0 && <Button key="waive" style={{ color: '#faad14', borderColor: '#faad14' }} onClick={() => { openWaive(selected as Wallet); setActionOpen(false); }}>豁免</Button>,
+      actionType === 'advance' && Number(selected?.advanceOutstanding) > 0 && <Button key="waive" style={{ color: '#fbbf24', borderColor: '#fbbf24' }} onClick={() => { openWaive(selected as Wallet); setActionOpen(false); }}>豁免</Button>,
       <Button key="cancel" onClick={() => setActionOpen(false)}>取消</Button>,
       <Button key="submit" type="primary" onClick={() => void actionForm.submit()}>提交</Button>,
-    ]}><Form form={actionForm} layout="vertical" onFinish={submitAction}>{actionType === 'adjust' && <><Form.Item name="type" label="调整类型" initialValue="MANUAL_ADJUSTMENT"><Select options={[{ value: 'ADJUSTMENT_RED', label: '红冲（减少）' }, { value: 'ADJUSTMENT_BLUE', label: '蓝补（增加）' }, { value: 'MANUAL_ADJUSTMENT', label: '手工调整' }]} /></Form.Item><Form.Item name="direction" label="手工调整方向"><Select allowClear options={[{ value: 'INCOME', label: '增加' }, { value: 'EXPENSE', label: '减少' }]} /></Form.Item></>}{actionType === 'credit' && <><Form.Item name="creditLimit" label="授信额度"><Input placeholder="例如 10000.00" /></Form.Item><Form.Item name="creditUsed" label="授信已使用"><Input placeholder="可选" /></Form.Item></>}{actionType === 'advance' ? <Form.Item name="advanceOutstanding" label="垫款未还" rules={[{ required: true, message: '请输入垫款金额' }]}><Input /></Form.Item> : actionType !== 'credit' && <Form.Item name="amount" label="金额" rules={[{ required: true, message: '请输入金额' }]}><Input placeholder="最多两位小数" /></Form.Item>}<Form.Item name="businessNo" label="业务单号"><Input maxLength={100} disabled /></Form.Item><Form.Item name="idempotencyKey" label="幂等键"><Input maxLength={100} placeholder="重复提交时保持一致" /></Form.Item><Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} /></Form.Item></Form></Modal>
+    ]}><Form form={actionForm} layout="vertical" onFinish={submitAction}>{actionType === 'adjust' && <><Form.Item name="type" label="调整类型" initialValue="MANUAL_ADJUSTMENT"><Select options={[{ value: 'ADJUSTMENT_RED', label: '红冲（减少）' }, { value: 'ADJUSTMENT_BLUE', label: '蓝补（增加）' }, { value: 'MANUAL_ADJUSTMENT', label: '手工调整' }]} /></Form.Item><Form.Item name="direction" label="手工调整方向"><Select allowClear options={[{ value: 'INCOME', label: '增加' }, { value: 'EXPENSE', label: '减少' }]} /></Form.Item></>}{actionType === 'credit' && <><Form.Item name="creditLimit" label="授信额度"><Input placeholder="例如 10000.00" /></Form.Item><Form.Item name="creditUsed" label="授信已使用"><Input placeholder="可选" /></Form.Item></>}{actionType !== 'credit' && actionType !== 'advance' && <Form.Item name="fundType" label="资金类型" initialValue="PRIVATE"><Select options={[{ value: 'PRIVATE', label: '对私' }, { value: 'PUBLIC', label: '对公' }]} /></Form.Item>}{actionType === 'advance' ? <Form.Item name="advanceOutstanding" label="垫款未还" rules={[{ required: true, message: '请输入垫款金额' }]}><Input /></Form.Item> : actionType !== 'credit' && <Form.Item name="amount" label="金额" rules={[{ required: true, message: '请输入金额' }]}><Input placeholder="最多两位小数" /></Form.Item>}<Form.Item name="businessNo" label="业务单号"><Input maxLength={100} disabled /></Form.Item><Form.Item name="idempotencyKey" label="幂等键"><Input maxLength={100} placeholder="重复提交时保持一致" /></Form.Item><Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} /></Form.Item></Form></Modal><Modal title="编辑钱包名称" open={renameOpen} onCancel={() => setRenameOpen(false)} footer={[
+    <Button key="cancel" onClick={() => setRenameOpen(false)}>取消</Button>,
+    <Button key="ok" type="primary" onClick={() => renameForm.submit()}>保存</Button>,
+  ]}><Form form={renameForm} layout="vertical" onFinish={submitRename}><Form.Item name="walletName" label="钱包名称" rules={[{ required: true, message: '请输入钱包名称' }]}><Input maxLength={100} /></Form.Item></Form></Modal>
     <Modal title="垫款还款" open={repayOpen} onCancel={() => setRepayOpen(false)} onOk={() => repayForm.submit()} okText="确认还款" cancelText="取消" width={480}>
       <Form form={repayForm} layout="vertical" onFinish={submitRepay}>
-        <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
+        <div style={{ background: 'rgba(52,211,153,0.12)', border: '1px solid #34d399', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
           还款将从客户钱包余额中扣除，并减少垫款未还金额。
         </div>
         <Form.Item name="amount" label="还款金额" rules={[{ required: true, message: '请输入还款金额' }]}>
@@ -191,7 +230,7 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
     </Modal>
     <Modal title="垫款豁免" open={waiveOpen} onCancel={() => setWaiveOpen(false)} onOk={() => waiveForm.submit()} okText="确认豁免" cancelText="取消" width={480}>
       <Form form={waiveForm} layout="vertical" onFinish={submitWaive}>
-        <div style={{ background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
+        <div style={{ background: 'rgba(251,191,36,0.14)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13 }}>
           豁免将减少垫款未还金额，但不扣减客户钱包余额（公司主动免除）。
         </div>
         <Form.Item name="amount" label="豁免金额" rules={[{ required: true, message: '请输入豁免金额' }]}>

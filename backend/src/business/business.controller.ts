@@ -1,12 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { Request } from 'express';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ExportService } from '../common/export.service';
 import { BusinessService } from './business.service';
 import { CustomerRebatePolicyService } from './customer-rebate-policy.service';
 import { SupplierRebatePolicyService } from './supplier-rebate-policy.service';
 import { ProcurementOrderService } from './procurement-order.service';
 import { PromotionAccountService } from './promotion-account.service';
-import { AssignOrganizationDto, BusinessIdParamDto, CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateCustomerRebatePolicyVersionDto, CreateFinancialAdjustmentDto, CreateOrganizationDto, CreateProcurementOrderDto, CreatePromotionAccountDto, CreateRefundDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, CreateSupplierRebatePolicyVersionDto, CustomerIdParamDto, CustomerPolicyAtQueryDto, CustomerPolicyIdParamDto, CustomerPolicyListQueryDto, FinancialAdjustmentQueryDto, GenerateCustomerSettlementDto, GenerateReconciliationDto, GenerateSupplierSettlementDto, ListQueryDto, PromotionAccountCreditDto, PromotionAccountRefundDto, PromotionAccountTransactionQueryDto, PurchaseOrderImportDto, PurchaseOrderQueryDto, RecordCustomerCreditDto, RecordCustomerPaymentDto, RecordSupplierPaymentDto, RefundQueryDto, ReconciliationListQueryDto, ReconciliationQueryDto, SettlementIdParamDto, SettlementQueryDto, SourcingSettingDto, SourcingSettingQueryDto, SupplierIdParamDto, SupplierPolicyIdParamDto, SupplierRebatePolicyListQueryDto, SupplierRebatePolicyQueryDto } from './business.dto';
+import { AssignOrganizationDto, BatchUpdatePromotionAccountsDto, BusinessIdParamDto, CreateAccountDto, UpdateAccountDto, UpdatePromotionAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, UpdateCustomerSalesPersonDto, CreateCustomerPolicyDto, CreateCustomerRebatePolicyVersionDto, CreateFinancialAdjustmentDto, CreateOrganizationDto, CreateProcurementOrderDto, CreatePromotionAccountDto, CreateRefundDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, CreateSupplierRebatePolicyVersionDto, CustomerIdParamDto, CustomerPolicyAtQueryDto, CustomerPolicyIdParamDto, CustomerPolicyListQueryDto, FinancialAdjustmentQueryDto, GenerateCustomerSettlementDto, GenerateReconciliationDto, GenerateSupplierSettlementDto, ListQueryDto, PromotionAccountCreditDto, PromotionAccountRefundDto, PromotionAccountTransactionQueryDto, PurchaseOrderImportDto, PurchaseOrderQueryDto, RecordCustomerCreditDto, RecordCustomerPaymentDto, RecordSupplierPaymentDto, RefundQueryDto, ReconciliationListQueryDto, ReconciliationQueryDto, SettlementIdParamDto, SettlementQueryDto, SourcingSettingDto, SourcingSettingQueryDto, SupplierIdParamDto, SupplierPolicyIdParamDto, SupplierRebatePolicyListQueryDto, SupplierRebatePolicyQueryDto, UpdateOrganizationDto } from './business.dto';
 import { RefundService } from './refund.service';
 import { SettlementCenterService } from './settlement-center.service';
 import { ReconciliationCenterService } from './reconciliation-center.service';
@@ -14,20 +15,30 @@ import { FinancialAdjustmentService } from './financial-adjustment.service';
 import { SourcingSettingService } from './sourcing-setting.service';
 import { SettlementType } from '@prisma/client';
 
-interface AuthenticatedRequest extends Request { user: { sub: string; username: string; roles: string[]; permissions: string[] }; }
+interface AuthenticatedRequest extends Request { user: { sub: string; username: string; roles: string[]; permissions: string[]; departmentId?: string }; }
 
 @Controller()
 @UseGuards(JwtAuthGuard)
 export class BusinessController {
-  constructor(private readonly service: BusinessService, private readonly customerPolicyService: CustomerRebatePolicyService, private readonly supplierPolicyService: SupplierRebatePolicyService, private readonly procurementOrderService: ProcurementOrderService, private readonly promotionAccountService: PromotionAccountService, private readonly refundService: RefundService, private readonly settlementCenterService: SettlementCenterService, private readonly reconciliationCenterService: ReconciliationCenterService, private readonly financialAdjustmentService: FinancialAdjustmentService, private readonly sourcingSettingService: SourcingSettingService) {}
+  constructor(private readonly service: BusinessService, private readonly customerPolicyService: CustomerRebatePolicyService, private readonly supplierPolicyService: SupplierRebatePolicyService, private readonly procurementOrderService: ProcurementOrderService, private readonly promotionAccountService: PromotionAccountService, private readonly refundService: RefundService, private readonly settlementCenterService: SettlementCenterService, private readonly reconciliationCenterService: ReconciliationCenterService, private readonly financialAdjustmentService: FinancialAdjustmentService, private readonly sourcingSettingService: SourcingSettingService, private readonly exportService: ExportService) {}
   @Get('organizations') organizations(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listOrganizations(q, r.user); }
   @Post('organizations') createOrganization(@Body() dto: CreateOrganizationDto, @Req() r: AuthenticatedRequest) { return this.service.createOrganization(dto, r.user); }
+  @Put('organizations/:id') updateOrganization(@Param('id') id: string, @Body() dto: UpdateOrganizationDto, @Req() r: AuthenticatedRequest) { return this.service.updateOrganization(id, dto, r.user); }
   @Post('organizations/assign-user') assignOrganization(@Body() dto: AssignOrganizationDto, @Req() r: AuthenticatedRequest) { return this.service.assignOrganization(dto, r.user); }
   @Get('accounts') accounts(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listAccounts(q, r.user); }
   @Post('accounts') createAccount(@Body() dto: CreateAccountDto, @Req() r: AuthenticatedRequest) { return this.service.createAccount(dto, r.user); }
   @Get('customers') customers(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listCustomers(q, r.user); }
+  @Get('customers/export')
+  async exportCustomers(@Req() r: AuthenticatedRequest, @Res() res: Response) {
+    const buffer = await this.exportService.exportCustomers(r.user);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename=customers.xlsx');
+    res.send(buffer);
+  }
+  @Post('customers/:customerId/sales-person') updateCustomerSalesPerson(@Param() params: CustomerIdParamDto, @Body() dto: UpdateCustomerSalesPersonDto, @Req() r: AuthenticatedRequest) { return this.service.updateCustomerSalesPerson(params.customerId, dto, r.user); }
   @Post('customers') createCustomer(@Body() dto: CreateCustomerDto, @Req() r: AuthenticatedRequest) { return this.service.createCustomer(dto, r.user); }
   @Get('customers/:customerId/rebate-policy') customerRebatePolicy(@Param() params: CustomerIdParamDto, @Query() query: CustomerPolicyAtQueryDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.getCurrent(params.customerId, query, r.user); }
+  @Get('customers/:customerId/rebate-policy') customerCurrentRebatePolicy(@Param() params: CustomerIdParamDto, @Query() query: CustomerPolicyAtQueryDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.getCurrent(params.customerId, query, r.user); }
   @Get('customers/:customerId/rebate-policies') customerRebatePolicies(@Param() params: CustomerIdParamDto, @Query() query: CustomerPolicyListQueryDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.list(params.customerId, query, r.user); }
   @Post('customers/:customerId/rebate-policies') createCustomerRebatePolicy(@Param() params: CustomerIdParamDto, @Body() dto: CreateCustomerRebatePolicyVersionDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.create(params.customerId, dto, r.user); }
   @Post('customers/:customerId/rebate-policies/:id/disable') disableCustomerRebatePolicy(@Param() params: CustomerPolicyIdParamDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.disable(params.customerId, params.id, r.user); }
@@ -43,6 +54,10 @@ export class BusinessController {
   @Get('promotion-accounts/:id/transactions') promotionAccountTransactions(@Param() params: BusinessIdParamDto, @Query() query: PromotionAccountTransactionQueryDto, @Req() r: AuthenticatedRequest) { return this.promotionAccountService.listTransactions(params.id, query, r.user); }
   @Post('promotion-accounts/:id/credit') promotionAccountCredit(@Param() params: BusinessIdParamDto, @Body() dto: PromotionAccountCreditDto, @Req() r: AuthenticatedRequest) { return this.promotionAccountService.creditAccount(params.id, dto, r.user); }
   @Post('promotion-accounts/:id/refund') promotionAccountRefund(@Param() params: BusinessIdParamDto, @Body() dto: PromotionAccountRefundDto, @Req() r: AuthenticatedRequest) { return this.promotionAccountService.refundAccount(params.id, dto, r.user); }
+  @Post('promotion-accounts/:id/update') promotionAccountUpdate(@Param() params: BusinessIdParamDto, @Body() dto: UpdatePromotionAccountDto, @Req() r: AuthenticatedRequest) { return this.promotionAccountService.updateAccount(params.id, dto, r.user); }
+  @Post('promotion-accounts/batch-update') promotionAccountBatchUpdate(@Body() dto: BatchUpdatePromotionAccountsDto, @Req() r: AuthenticatedRequest) { return this.promotionAccountService.batchUpdateAccounts(dto, r.user); }
+  @Post('accounts/:id/update') updateAccount(@Param() params: BusinessIdParamDto, @Body() dto: UpdateAccountDto, @Req() r: AuthenticatedRequest) { return this.service.updateAccount(params.id, dto, r.user); }
+  @Post('accounts/:id/delete') deleteAccount(@Param() params: BusinessIdParamDto, @Req() r: AuthenticatedRequest) { return this.service.deleteAccount(params.id, r.user); }
   @Get('suppliers/:supplierId/rebate-policy') supplierRebatePolicy(@Param() params: SupplierIdParamDto, @Query() query: SupplierRebatePolicyQueryDto, @Req() r: AuthenticatedRequest) { return this.supplierPolicyService.getCurrent(params.supplierId, query, r.user); }
   @Get('suppliers/:supplierId/rebate-policies') supplierRebatePolicies(@Param() params: SupplierIdParamDto, @Query() query: SupplierRebatePolicyListQueryDto, @Req() r: AuthenticatedRequest) { return this.supplierPolicyService.list(params.supplierId, query, r.user); }
   @Post('suppliers/:supplierId/rebate-policies') createSupplierRebatePolicy(@Param() params: SupplierIdParamDto, @Body() dto: CreateSupplierRebatePolicyVersionDto, @Req() r: AuthenticatedRequest) { return this.supplierPolicyService.create(params.supplierId, dto, r.user); }

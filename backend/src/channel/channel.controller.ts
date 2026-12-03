@@ -20,13 +20,23 @@ export class ChannelController {
   }
 
   @Get('all')
-  listAll(@Req() r: AuthenticatedRequest) {
-    return this.service.listAll(r.user);
+  listAll(@Req() r: AuthenticatedRequest, @Query('organizationId') organizationId?: string) {
+    return this.service.listAll(r.user, organizationId);
   }
 
   @Get(':id')
   getById(@Param('id') id: string, @Req() r: AuthenticatedRequest) {
     return this.service.getById(id, r.user);
+  }
+
+  @Get(':id/detail')
+  detail(@Param('id') id: string, @Req() r: AuthenticatedRequest) {
+    return this.service.detail(id, r.user);
+  }
+
+  @Post(':id/pin')
+  pin(@Param('id') id: string, @Body() dto: { pinned: boolean }, @Req() r: AuthenticatedRequest) {
+    return this.service.setPinned(id, dto.pinned, r.user);
   }
 
   @Post()

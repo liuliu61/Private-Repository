@@ -42,18 +42,8 @@ export class SourcingSettingService {
     return this.view(updated);
   }
 
-  private async resolveOrganization(requested: string | undefined, context: AccessContext) {
-    const organizationIds = await this.scope.getOrganizationIds(context);
-    if (requested) {
-      if (organizationIds && !organizationIds.includes(requested)) throw new ForbiddenException({ success: false, code: 'PERMISSION_DENIED', message: '无权访问该组织的外采配置' });
-      return requested;
-    }
-    if (!organizationIds || organizationIds.length === 1) {
-      if (organizationIds?.[0]) return organizationIds[0];
-      const organization = await this.prisma.organization.findFirst({ where: { status: 'ACTIVE' }, select: { id: true } });
-      if (organization) return organization.id;
-    }
-    throw new BadRequestException('当前用户可访问多个组织，请指定组织ID');
+  private resolveOrganization(requested: string | undefined, context: AccessContext) {
+    return this.scope.resolveOrganizationId(context, requested);
   }
 
   private view(row: { id: string; organizationId: string; useCustomerWallet: boolean; updatedBy: string | null; createdAt: Date; updatedAt: Date }) {

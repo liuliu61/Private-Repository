@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreatePromotionAccountDto, RecordCustomerCreditDto } from './business.dto';
+import { BatchUpdatePromotionAccountsDto, CreatePromotionAccountDto, RecordCustomerCreditDto, UpdatePromotionAccountDto } from './business.dto';
 import { CustomerWalletService } from './customer-wallet.service';
 
 @Injectable()
@@ -26,14 +26,14 @@ export class PromotionAccountService {
     if (customer.status !== 'ACTIVE') throw new BadRequestException('客户已停用，不能创建推广账户');
     await this.assertOrganizationAccess(customer.agentId, context);
     if (!customer.agentId) throw new BadRequestException('客户未配置所属组织');
-    const row = await this.prisma.promotionAccount.create({ data: { organizationId: customer.agentId, ownerType: PromotionAccountOwnerType.CUSTOMER, ownerId: customerId, customerId, accountName: dto.accountName, platform: dto.platform, platformAccountId: dto.platformAccountId, accountCategory: dto.accountCategory, channelName: dto.channelName, unit: PromotionAccountUnit.ACCOUNT_CREDIT, currentBalance: new Prisma.Decimal(0), status: AccountStatus.ACTIVE } });
+    const row = await this.prisma.promotionAccount.create({ data: { organizationId: customer.agentId, ownerType: PromotionAccountOwnerType.CUSTOMER, ownerId: customerId, customerId, accountName: dto.accountName, platform: dto.platform, platformAccountId: dto.platformAccountId, accountCategory: dto.accountCategory, channelName: dto.channelName, label: dto.label ? (dto.label as any) : undefined, channelId: dto.channelId, customerRebatePublic: dto.customerRebatePublic ? new Prisma.Decimal(Number(dto.customerRebatePublic)) : undefined, customerRebatePrivate: dto.customerRebatePrivate ? new Prisma.Decimal(Number(dto.customerRebatePrivate)) : undefined, unit: PromotionAccountUnit.ACCOUNT_CREDIT, currentBalance: new Prisma.Decimal(0), status: AccountStatus.ACTIVE } });
     return this.view(row);
   }
 
   async listSupplierAccounts(supplierId: string, context: AccessContext) {
     const supplier = await this.prisma.supplier.findUnique({ where: { id: supplierId }, select: { organizationId: true } });
     if (!supplier) throw new NotFoundException('供应商不存在');
-    const orgId = supplier.organizationId || (await this.scope.getOrganizationIds(context))?.[0];
+    const orgId = supplier.organizationId || (await this.scope.resolveOrganizationId(context));
     if (orgId) await this.scope.assertOrganizationAccess(orgId, context);
     const rows = await this.prisma.promotionAccount.findMany({ where: { supplierId, ownerType: PromotionAccountOwnerType.SUPPLIER }, orderBy: { createdAt: 'desc' } });
     return rows.map((row) => this.view(row));
@@ -44,11 +44,47 @@ export class PromotionAccountService {
     const supplier = await this.prisma.supplier.findUnique({ where: { id: supplierId }, select: { organizationId: true, status: true } });
     if (!supplier) throw new NotFoundException('供应商不存在');
     if (supplier.status !== AdAssetStatus.ACTIVE) throw new BadRequestException('供应商已停用，不能创建推广账户');
-    const orgId = supplier.organizationId || (await this.scope.getOrganizationIds(context))?.[0];
+    const orgId = supplier.organizationId || (await this.scope.resolveOrganizationId(context));
     if (!orgId) throw new BadRequestException('无法确定所属组织');
     await this.scope.assertOrganizationAccess(orgId, context);
-    const row = await this.prisma.promotionAccount.create({ data: { organizationId: orgId, ownerType: PromotionAccountOwnerType.SUPPLIER, ownerId: supplierId, supplierId, accountName: dto.accountName, platform: dto.platform, platformAccountId: dto.platformAccountId, accountCategory: dto.accountCategory, channelName: dto.channelName, unit: PromotionAccountUnit.ACCOUNT_CREDIT, currentBalance: new Prisma.Decimal(0), status: AccountStatus.ACTIVE } });
+    const row = await this.prisma.promotionAccount.create({ data: { organizationId: orgId, ownerType: PromotionAccountOwnerType.SUPPLIER, ownerId: supplierId, supplierId, accountName: dto.accountName, platform: dto.platform, platformAccountId: dto.platformAccountId, accountCategory: dto.accountCategory, channelName: dto.channelName, label: dto.label ? (dto.label as any) : undefined, channelId: dto.channelId, customerRebatePublic: dto.customerRebatePublic ? new Prisma.Decimal(Number(dto.customerRebatePublic)) : undefined, customerRebatePrivate: dto.customerRebatePrivate ? new Prisma.Decimal(Number(dto.customerRebatePrivate)) : undefined, unit: PromotionAccountUnit.ACCOUNT_CREDIT, currentBalance: new Prisma.Decimal(0), status: AccountStatus.ACTIVE } });
     return this.view(row);
+  }
+
+  async updateAccount(id: string, dto: UpdatePromotionAccountDto, context: AccessContext) {
+    this.assertPermission(context, 'PROMOTION_ACCOUNT_CREATE');
+    const account = await this.prisma.promotionAccount.findUnique({ where: { id } });
+    if (!account) throw new NotFoundException('推广账户不存在');
+    await this.assertOrganizationAccess(account.organizationId, context);
+    const data: any = {};
+    if (dto.accountName !== undefined) data.accountName = dto.accountName;
+    if (dto.platformAccountId !== undefined) data.platformAccountId = dto.platformAccountId;
+    if (dto.label !== undefined) data.label = dto.label as any;
+    if (dto.channelId !== undefined) data.channelId = dto.channelId;
+    if (dto.status !== undefined) data.status = dto.status as any;
+    if (dto.customerRebatePublic !== undefined) data.customerRebatePublic = new Prisma.Decimal(Number(dto.customerRebatePublic));
+    if (dto.customerRebatePrivate !== undefined) data.customerRebatePrivate = new Prisma.Decimal(Number(dto.customerRebatePrivate));
+    const row = await this.prisma.promotionAccount.update({ where: { id }, data, include: { channel: true } });
+    return this.view(row);
+  }
+
+  async batchUpdateAccounts(dto: BatchUpdatePromotionAccountsDto, context: AccessContext) {
+    this.assertPermission(context, 'PROMOTION_ACCOUNT_CREATE');
+    const ids = Array.from(new Set(dto.ids));
+    const accounts = await this.prisma.promotionAccount.findMany({ where: { id: { in: ids } }, select: { id: true, organizationId: true } });
+    if (accounts.length !== ids.length) throw new NotFoundException('部分推广账户不存在');
+    for (const acc of accounts) await this.assertOrganizationAccess(acc.organizationId, context);
+    const data: any = {};
+    if (dto.accountName !== undefined) data.accountName = dto.accountName;
+    if (dto.platformAccountId !== undefined) data.platformAccountId = dto.platformAccountId;
+    if (dto.label !== undefined) data.label = dto.label as any;
+    if (dto.channelId !== undefined) data.channelId = dto.channelId;
+    if (dto.status !== undefined) data.status = dto.status as any;
+    if (dto.customerRebatePublic !== undefined) data.customerRebatePublic = new Prisma.Decimal(Number(dto.customerRebatePublic));
+    if (dto.customerRebatePrivate !== undefined) data.customerRebatePrivate = new Prisma.Decimal(Number(dto.customerRebatePrivate));
+    if (Object.keys(data).length === 0) return { success: true, updated: 0 };
+    const result = await this.prisma.promotionAccount.updateMany({ where: { id: { in: ids } }, data });
+    return { success: true, updated: result.count };
   }
 
   async getAccountById(id: string, context: AccessContext) {
@@ -90,7 +126,7 @@ export class PromotionAccountService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "promotion_accounts" WHERE "id" = ${id}::uuid FOR UPDATE`);
+      const locked = await tx.$queryRaw(Prisma.sql`SELECT id FROM promotion_accounts WHERE id = ${id} FOR UPDATE`);
       if (!locked || (locked as any[]).length === 0) throw new NotFoundException('推广账户不存在');
       const current = await tx.promotionAccount.findUnique({ where: { id } });
       const balanceBefore = current!.currentBalance;
@@ -100,22 +136,29 @@ export class PromotionAccountService {
       // 如果指定了客户钱包，从客户钱包扣款
       let walletBalanceAfter: any = null;
       if (dto.customerWalletId && wallet) {
-        const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${dto.customerWalletId}::uuid FOR UPDATE`);
+        const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${dto.customerWalletId} FOR UPDATE`);
         if (!walletLocked || (walletLocked as any[]).length === 0) throw new NotFoundException('客户钱包不存在');
         const walletCurrent = await tx.customerWallet.findUnique({ where: { id: dto.customerWalletId } });
         if (walletCurrent!.cashBalance.lt(amount)) throw new BadRequestException(`客户钱包余额不足，当前余额：${moneyToString(walletCurrent!.cashBalance)}`);
         const walletBalanceBefore = walletCurrent!.cashBalance;
         walletBalanceAfter = walletBalanceBefore.sub(amount);
+        const fundType = dto.paymentNature === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
         // 创建客户钱包交易记录（扣款）
         const walletTxNo = 'WT' + Date.now() + randomUUID().slice(0, 6).toUpperCase();
         await tx.customerWalletTransaction.create({ data: {
           transactionNo: walletTxNo, walletId: dto.customerWalletId, unit: wallet.unit,
           businessType: 'PROMOTION_ACCOUNT_CREDIT' as any, businessNo: transactionNo,
           changeAmount: amount.negated(), balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
-          operatorId: context.sub, remark: `推广账户充值扣款：${account.accountName}`,
+          fundType, operatorId: context.sub, remark: `推广账户充值扣款：${account.accountName}`,
         }});
-        // 更新客户钱包余额
-        await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: { cashBalance: walletBalanceAfter } });
+        // 更新客户钱包余额，同时同步对公/对私分类余额
+        const walletUpdate: any = { cashBalance: walletBalanceAfter };
+        if (fundType === 'PUBLIC') {
+          walletUpdate.cashBalancePublic = toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        } else {
+          walletUpdate.cashBalancePrivate = toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        }
+        await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: walletUpdate });
       }
 
       const txn = await tx.promotionTransaction.create({ data: {
@@ -155,7 +198,7 @@ export class PromotionAccountService {
 
     const result = await this.prisma.$transaction(async (tx) => {
       // 锁定推广账户
-      const locked = await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "promotion_accounts" WHERE "id" = ${id}::uuid FOR UPDATE`);
+      const locked = await tx.$queryRaw(Prisma.sql`SELECT id FROM promotion_accounts WHERE id = ${id} FOR UPDATE`);
       if (!locked || (locked as any[]).length === 0) throw new NotFoundException('推广账户不存在');
       const current = await tx.promotionAccount.findUnique({ where: { id } });
       if (current!.currentBalance.lt(amount)) throw new BadRequestException(`推广账户余额不足，当前余额：${moneyToString(current!.currentBalance)}`);
@@ -164,21 +207,32 @@ export class PromotionAccountService {
       const transactionNo = this.generateTransactionNo();
 
       // 锁定客户钱包并加款
-      const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${dto.customerWalletId}::uuid FOR UPDATE`);
+      const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${dto.customerWalletId} FOR UPDATE`);
       if (!walletLocked || (walletLocked as any[]).length === 0) throw new NotFoundException('客户钱包不存在');
       const walletCurrent = await tx.customerWallet.findUnique({ where: { id: dto.customerWalletId } });
       const walletBalanceBefore = walletCurrent!.cashBalance;
       const walletBalanceAfter = walletBalanceBefore.add(amount);
       // 创建客户钱包交易记录（加款）
       const walletTxNo = 'WT' + Date.now() + randomUUID().slice(0, 6).toUpperCase();
+      // 退款按该账户最近一次充值的资金性质原路退回，避免对公钱退进对私
+      const lastCredit = await tx.promotionTransaction.findFirst({ where: { promotionAccountId: id, businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT }, orderBy: { occurredAt: 'desc' }, select: { paymentNature: true } });
+      const refundFundType = lastCredit?.paymentNature === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
       await tx.customerWalletTransaction.create({ data: {
         transactionNo: walletTxNo, walletId: dto.customerWalletId, unit: wallet.unit,
         businessType: 'PROMOTION_ACCOUNT_REFUND' as any, businessNo: transactionNo,
         changeAmount: amount, balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
-        operatorId: context.sub, remark: `推广账户退款加款：${account.accountName}`,
+        fundType: refundFundType, operatorId: context.sub, remark: `推广账户退款加款：${account.accountName}`,
       }});
-      // 更新客户钱包余额
-      await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: { cashBalance: walletBalanceAfter } });
+      // 更新客户钱包余额，同时同步对应分类余额
+      await tx.customerWallet.update({
+        where: { id: dto.customerWalletId },
+        data: {
+          cashBalance: walletBalanceAfter,
+          ...(refundFundType === 'PUBLIC'
+            ? { cashBalancePublic: toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').add(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) }
+            : { cashBalancePrivate: toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').add(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) }),
+        },
+      });
 
       // 创建推广账户交易记录（退款）
       const txn = await tx.promotionTransaction.create({ data: {
@@ -211,7 +265,7 @@ export class PromotionAccountService {
       const customer = await tx.customer.findUnique({ where: { id: order.customerId }, select: { agentId: true } });
       if (!customer || customer.agentId !== order.organizationId) throw new ForbiddenException('客户不属于订单组织');
       const accountRows = await tx.$queryRaw<Array<{ id: string; customer_id: string | null; organization_id: string; unit: PromotionAccountUnit; status: AccountStatus; current_balance: Prisma.Decimal }>>(
-        Prisma.sql`SELECT "id", "customer_id", "organization_id", "unit", "status", "current_balance" FROM "promotion_accounts" WHERE "id" = ${dto.promotionAccountId}::uuid FOR UPDATE`,
+        Prisma.sql`SELECT id, customer_id, organization_id, unit, status, current_balance FROM promotion_accounts WHERE id = ${dto.promotionAccountId} FOR UPDATE`,
       );
       const account = accountRows[0];
       if (!account) throw new NotFoundException('推广账户不存在');
@@ -236,7 +290,7 @@ export class PromotionAccountService {
   }
 
   private async lockOrder(tx: Prisma.TransactionClient, id: string, context: AccessContext) {
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "purchase_orders" WHERE "id" = ${id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE id = ${id} FOR UPDATE`);
     const order = await tx.purchaseOrder.findUnique({ where: { id } });
     if (!order) throw new NotFoundException('外采订单不存在');
     await this.scope.assertOrganizationAccess(order.organizationId, context);
@@ -253,7 +307,9 @@ export class PromotionAccountService {
   }
 
   private generateTransactionNo() { return `PTX${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`; }
-  private view(row: any) { return { ...row, currentBalance: moneyToString(row.currentBalance), unit: row.unit ?? PromotionAccountUnit.ACCOUNT_CREDIT }; }
+  private view(row: any) { return { ...row, currentBalance: moneyToString(row.currentBalance), unit: row.unit ?? PromotionAccountUnit.ACCOUNT_CREDIT, customerRebatePublic: row.customerRebatePublic ? moneyToString(row.customerRebatePublic) : null,
+    customerRebatePrivate: row.customerRebatePrivate ? moneyToString(row.customerRebatePrivate) : null,
+}; }
   private viewOrder(row: any) { return { ...row, customerCreditAmount: row.customerCreditAmount ? moneyToString(row.customerCreditAmount) : null, customerCreditedAmount: moneyToString(row.customerCreditedAmount), customerCreditRemaining: row.customerCreditAmount ? moneyToString(row.customerCreditAmount.sub(row.customerCreditedAmount)) : null }; }
   private creditView(row: any) { return { ...row, amount: moneyToString(row.amount) }; }
 }

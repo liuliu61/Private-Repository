@@ -100,7 +100,7 @@ export class CustomerRebatePolicyService {
       }))),
       { customerId, subjectId: query.subjectId, accountId: query.accountId, at },
     );
-    if (!candidate) this.throwNotFound();
+    if (!candidate) return { empty: true, customerId, customerName: customer.name } as any;
     return { ...candidate, customerName: customer.name, rate: candidate.rate.toFixed(4) };
   }
 
@@ -168,7 +168,7 @@ export class CustomerRebatePolicyService {
     const dimensionName = dto.accountId ? '账户' : dto.subjectId ? '主体' : '客户';
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customers" WHERE "id" = ${customerId}::uuid FOR UPDATE`);
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
       const policies = await tx.customerRebatePolicy.findMany({
         where: { customerId, adSubjectId: dto.subjectId ?? null, adAccountId: dto.accountId ?? null, status: RebateRuleStatus.ACTIVE },
         include: { versions: { where: { status: RebateRuleStatus.ACTIVE } } },

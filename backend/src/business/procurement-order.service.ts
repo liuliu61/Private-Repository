@@ -37,7 +37,9 @@ export class ProcurementOrderService {
 
   async create(dto: CreateProcurementOrderDto, context: AccessContext) {
     this.assertPermission(context, 'PROCUREMENT_CREATE');
-    await this.scope.assertOrganizationAccess(dto.organizationId, context);
+    const organizationId = dto.organizationId || (await this.scope.resolveOrganizationId(context));
+    dto.organizationId = organizationId;
+    await this.scope.assertOrganizationAccess(organizationId, context);
     if (dto.clientRequestId) {
       const existing = await this.prisma.purchaseOrder.findUnique({ where: { clientRequestId: dto.clientRequestId } });
       if (existing) {
@@ -66,7 +68,7 @@ export class ProcurementOrderService {
         data: {
           orderNo,
           clientRequestId: dto.clientRequestId,
-          organizationId: dto.organizationId,
+          organizationId,
           customerId: dto.customerId,
           supplierId: dto.supplierId,
           supplierAccountId: dto.supplierAccountId || null,
@@ -121,7 +123,7 @@ export class ProcurementOrderService {
           createdBy: context.sub,
         },
       });
-      await this.writeAudit(tx, context, dto.organizationId, 'PURCHASE_ORDER_CREATE', order.id, null, { status: order.status, orderNo: order.orderNo });
+      await this.writeAudit(tx, context, organizationId, 'PURCHASE_ORDER_CREATE', order.id, null, { status: order.status, orderNo: order.orderNo });
       return this.view(order);
     });
   }
@@ -146,10 +148,10 @@ export class ProcurementOrderService {
       customerRebateType: query.customerPolicyType,
       supplierRebateType: query.supplierPolicyType,
       inboundAccountId: query.inboundAccountId,
-      inboundAccountName: query.inboundAccountName ? { contains: query.inboundAccountName, mode: 'insensitive' } : undefined,
+      inboundAccountName: query.inboundAccountName ? { contains: query.inboundAccountName } : undefined,
       outboundAccountId: query.outboundAccountId,
-      outboundAccountName: query.outboundAccountName ? { contains: query.outboundAccountName, mode: 'insensitive' } : undefined,
-      remark: query.remark ? { contains: query.remark, mode: 'insensitive' } : undefined,
+      outboundAccountName: query.outboundAccountName ? { contains: query.outboundAccountName } : undefined,
+      remark: query.remark ? { contains: query.remark } : undefined,
       businessTime: startDate || endDate ? { gte: startDate, lte: endDate } : undefined,
     };
     const [items, total] = await this.prisma.$transaction([
@@ -213,7 +215,7 @@ export class ProcurementOrderService {
     const requestIds = new Set<string>();
     for (const [index, row] of dto.rows.entries()) {
       const messages: string[] = [];
-      try { await this.scope.assertOrganizationAccess(row.organizationId, context); } catch { messages.push('无权访问该订单组织'); }
+      try { await this.scope.assertOrganizationAccess(row.organizationId || (await this.scope.resolveOrganizationId(context)), context); } catch { messages.push('无权访问该订单组织'); }
       try {
         const amount = toMoney(row.baseAmount, '基准金额');
         if (amount.lte(0)) messages.push('基准金额必须大于0');
@@ -292,7 +294,7 @@ export class ProcurementOrderService {
     idempotentStatus?: PurchaseOrderStatus,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "purchase_orders" WHERE "id" = ${id}::uuid FOR UPDATE`);
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE id = ${id} FOR UPDATE`);
       const order = await tx.purchaseOrder.findUnique({ where: { id } });
       if (!order) throw new NotFoundException('外采订单不存在');
       await this.assertOrderAccess(order.organizationId, context);
@@ -306,7 +308,7 @@ export class ProcurementOrderService {
   }
 
   private async lockOrder(tx: Prisma.TransactionClient, id: string, context: AccessContext) {
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "purchase_orders" WHERE "id" = ${id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE id = ${id} FOR UPDATE`);
     const order = await tx.purchaseOrder.findUnique({ where: { id } });
     if (!order) throw new NotFoundException('外采订单不存在');
     await this.assertOrderAccess(order.organizationId, context);
@@ -351,6 +353,7 @@ export class ProcurementOrderService {
   }
 
   private async validateAssets(dto: CreateProcurementOrderDto, context: AccessContext) {
+    const organizationId = dto.organizationId || (await this.scope.resolveOrganizationId(context));
     const [customer, supplier, subject, account, cashAccount] = await Promise.all([
       this.prisma.customer.findUnique({ where: { id: dto.customerId }, select: { id: true, agentId: true, status: true } }),
       this.prisma.supplier.findUnique({ where: { id: dto.supplierId }, select: { id: true, organizationId: true, status: true, platform: true } }),
@@ -363,11 +366,11 @@ export class ProcurementOrderService {
     if (!subject || subject.status !== AdAssetStatus.ACTIVE) throw new BadRequestException('广告主体不存在或已停用');
     if (!account || account.status !== AdAssetStatus.ACTIVE) throw new BadRequestException('广告账户不存在或已停用');
     if (!cashAccount || cashAccount.status !== 'ACTIVE' || cashAccount.currency !== 'CNY') throw new BadRequestException('公司人民币资金账户不存在、已停用或币种不正确');
-    if (customer.agentId !== dto.organizationId || supplier.organizationId !== dto.organizationId || subject.organizationId !== dto.organizationId || cashAccount.organizationId !== dto.organizationId) throw new ForbiddenException('客户、供应商、广告主体或公司资金账户不属于订单组织');
+    if (customer.agentId !== organizationId || supplier.organizationId !== organizationId || subject.organizationId !== organizationId || cashAccount.organizationId !== organizationId) throw new ForbiddenException('客户、供应商、广告主体或公司资金账户不属于订单组织');
     if (account.subjectId !== subject.id) throw new BadRequestException('广告账户不属于指定广告主体');
     if (account.customerId !== customer.id) throw new BadRequestException('广告账户不属于指定客户');
     if (subject.platform !== dto.platform || account.platform !== dto.platform || supplier.platform !== dto.platform) throw new BadRequestException('平台与广告资源信息不一致');
-    await this.scope.assertOrganizationAccess(dto.organizationId, context);
+    await this.scope.assertOrganizationAccess(organizationId, context);
     await this.scope.assertAccountAccess(dto.cashAccountId, context);
     return { subject, account, cashAccount };
   }

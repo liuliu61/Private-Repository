@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, AccountType, AccountUnit, OrganizationStatus, Prisma, PurchaseOrderStatus, RebateRuleStatus, ReconciliationStatus, SettlementStatus, SupplierPlatform, TransactionBusinessType } from '@prisma/client';
+import { AccountStatus, AccountType, AccountUnit, OrganizationStatus, Prisma, PurchaseOrderStatus, RebateRuleStatus, ReconciliationStatus, RechargeRequestStatus, SettlementStatus, SupplierPlatform, PromotionTransactionBusinessType, TransactionBusinessType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { toMoney } from '../cashflow/utils/money.util';
 import { moneyToString } from '../cashflow/utils/money.util';
-import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto } from './business.dto';
+import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto, UpdateAccountDto, UpdateCustomerSalesPersonDto, UpdateOrganizationDto } from './business.dto';
 
 const zero = () => new Prisma.Decimal(0);
 const money = (value?: string) => toMoney(value ?? '0', '金额');
@@ -22,7 +22,28 @@ export class BusinessService {
   async createOrganization(dto: CreateOrganizationDto, context: AccessContext) {
     if (!this.scope.isSuperAdmin(context)) throw new ForbiddenException('只有超级管理员可以创建组织');
     if (dto.parentId) await this.prisma.organization.findUniqueOrThrow({ where: { id: dto.parentId } }).catch(() => { throw new NotFoundException('上级组织不存在'); });
+    const exists = await this.prisma.organization.findUnique({ where: { code: dto.code } });
+    if (exists) throw new ConflictException('组织编码已存在');
     return this.prisma.organization.create({ data: { code: dto.code, name: dto.name, type: dto.type, parentId: dto.parentId } });
+  }
+
+  async updateOrganization(id: string, dto: UpdateOrganizationDto, context: AccessContext) {
+    if (!this.scope.isSuperAdmin(context)) throw new ForbiddenException('只有超级管理员可以修改组织');
+    const org = await this.prisma.organization.findUnique({ where: { id } });
+    if (!org) throw new NotFoundException('组织不存在');
+    if (dto.parentId) {
+      if (dto.parentId === id) throw new BadRequestException('上级组织不能是自己');
+      await this.prisma.organization.findUniqueOrThrow({ where: { id: dto.parentId } }).catch(() => { throw new NotFoundException('上级组织不存在'); });
+    }
+    return this.prisma.organization.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.type !== undefined ? { type: dto.type } : {}),
+        ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
   }
 
   async assignOrganization(dto: { userId: string; organizationId: string }, context: AccessContext) {
@@ -41,21 +62,61 @@ export class BusinessService {
 
   async createAccount(dto: CreateAccountDto, context: AccessContext) {
     if (!this.scope.isSuperAdmin(context) && !context.roles.includes('FINANCE')) throw new ForbiddenException('没有创建资金账户的权限');
-    if (dto.organizationId) await this.scope.assertOrganizationAccess(dto.organizationId, context);
+    const organizationId = dto.organizationId ?? (await this.scope.resolveOrganizationId(context));
+    await this.scope.assertOrganizationAccess(organizationId, context);
     const openingBalance = money(dto.openingBalance);
-    return this.prisma.account.create({ data: { name: dto.name, accountCode: dto.accountCode, accountType: dto.accountType, organizationId: dto.organizationId, openingBalance, currentBalance: openingBalance, legacyBalanceSide: null } }).then((row) => ({ ...row, openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) }));
+    return this.prisma.account.create({ data: { name: dto.name, accountCode: dto.accountCode, accountType: dto.accountType, accountCategory: dto.accountCategory ?? 'PRIVATE', bankCardNo: dto.bankCardNo ?? null, organizationId, openingBalance, currentBalance: openingBalance, legacyBalanceSide: null } }).then((row) => ({ ...row, openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) }));
+  }
+
+  async updateAccount(id: string, dto: UpdateAccountDto, context: AccessContext) {
+    if (!this.scope.isSuperAdmin(context) && !context.roles.includes('FINANCE')) throw new ForbiddenException('没有编辑资金账户的权限');
+    const account = await this.prisma.account.findUnique({ where: { id } });
+    if (!account) throw new NotFoundException('资金账户不存在');
+    const data: any = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.accountCategory !== undefined) data.accountCategory = dto.accountCategory;
+    if (dto.bankCardNo !== undefined) data.bankCardNo = dto.bankCardNo;
+    if (dto.status !== undefined) data.status = dto.status as any;
+    if (Object.keys(data).length === 0) return { ...account, openingBalance: moneyToString(account.openingBalance), currentBalance: moneyToString(account.currentBalance) };
+    const row = await this.prisma.account.update({ where: { id }, data });
+    return { ...row, openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) };
+  }
+
+  async deleteAccount(id: string, context: AccessContext) {
+    if (!this.scope.isSuperAdmin(context) && !context.roles.includes('FINANCE')) throw new ForbiddenException('没有删除资金账户的权限');
+    const account = await this.prisma.account.findUnique({ where: { id } });
+    if (!account) throw new NotFoundException('资金账户不存在');
+    const [txs, bankTxs, receives, postings] = await Promise.all([
+      this.prisma.transaction.count({ where: { accountId: id } }),
+      this.prisma.bankTransaction.count({ where: { accountId: id } }),
+      this.prisma.receiveRecord.count({ where: { accountId: id } }),
+      this.prisma.paymentPostingApply.count({ where: { OR: [{ payerAccountId: id }, { payeeAccountId: id }] } }),
+    ]);
+    if (txs > 0 || bankTxs > 0 || receives > 0 || postings > 0) {
+      const row = await this.prisma.account.update({ where: { id }, data: { status: 'CANCELLED' as any } });
+      return { ...row, deleted: false, reason: '账户存在历史关联记录，已注销而非物理删除', openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) };
+    }
+    await this.prisma.account.delete({ where: { id } });
+    return { deleted: true };
   }
 
   async listCustomers(query: ListQueryDto, context: AccessContext) {
     const ids = await this.scope.getOrganizationIds(context);
-    return this.prisma.customer.findMany({ where: { agentId: ids ? { in: ids } : undefined, OR: query.keyword ? [{ name: { contains: query.keyword, mode: 'insensitive' } }, { customerCode: { contains: query.keyword, mode: 'insensitive' } }] : undefined }, orderBy: { createdAt: 'desc' } });
+    const isAdmin = this.scope.isSuperAdmin(context);
+    const where: any = { agentId: ids ? { in: ids } : undefined };
+    if (!isAdmin && context.departmentId) {
+      where.departmentId = context.departmentId;
+    }
+    if (query.keyword) {
+      where.OR = [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }];
+    }
+    return this.prisma.customer.findMany({ where, orderBy: { createdAt: 'desc' } });
   }
 
   async createCustomer(dto: CreateCustomerDto, context: AccessContext) {
-    const agentId = dto.agentId ?? (await this.scope.getOrganizationIds(context))?.[0];
-    if (!agentId && !this.scope.isSuperAdmin(context)) throw new BadRequestException('请先配置客户所属组织');
-    if (agentId) await this.scope.assertOrganizationAccess(agentId, context);
-    const customer = await this.prisma.customer.create({ data: { customerCode: dto.customerCode, name: dto.name, fullName: dto.fullName, contact: dto.contact, phone: dto.phone, departmentId: dto.departmentId, agentId, remark: dto.remark } });
+    const agentId: string = dto.agentId ?? (await this.scope.resolveOrganizationId(context));
+    await this.scope.assertOrganizationAccess(agentId, context);
+    const customer = await this.prisma.customer.create({ data: { customerCode: dto.customerCode, name: dto.name, fullName: dto.fullName, salesPerson: dto.salesPerson?.trim() || null, contact: dto.contact, phone: dto.phone, departmentId: dto.departmentId, agentId, remark: dto.remark } });
     // 创建客户后自动创建默认财务V钱包（如果不存在）
     if (agentId) {
       try {
@@ -68,14 +129,23 @@ export class BusinessService {
     return customer;
   }
 
+
+  async updateCustomerSalesPerson(customerId: string, dto: UpdateCustomerSalesPersonDto, context: AccessContext) {
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, agentId: true } });
+    if (!customer) throw new NotFoundException('客户不存在');
+    if (customer.agentId) await this.scope.assertOrganizationAccess(customer.agentId, context);
+    return this.prisma.customer.update({ where: { id: customerId }, data: { salesPerson: dto.salesPerson?.trim() || null } });
+  }
+
   async listSuppliers(query: ListQueryDto, context: AccessContext) {
     const ids = await this.scope.getOrganizationIds(context);
-    return this.prisma.supplier.findMany({ where: { organizationId: ids ? { in: ids } : undefined, status: query.assetStatus, name: query.keyword ? { contains: query.keyword, mode: 'insensitive' } : undefined }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.supplier.findMany({ where: { organizationId: ids ? { in: ids } : undefined, status: query.assetStatus, name: query.keyword ? { contains: query.keyword } : undefined }, orderBy: { createdAt: 'desc' } });
   }
 
   async createSupplier(dto: CreateSupplierDto, context: AccessContext) {
-    if (dto.organizationId) await this.scope.assertOrganizationAccess(dto.organizationId, context);
-    return this.prisma.supplier.create({ data: dto });
+    const organizationId = dto.organizationId ?? (await this.scope.resolveOrganizationId(context));
+    await this.scope.assertOrganizationAccess(organizationId, context);
+    return this.prisma.supplier.create({ data: { ...dto, organizationId } });
   }
 
   async listSupplierAccounts(supplierId: string, context: AccessContext) {
@@ -234,14 +304,58 @@ export class BusinessService {
 
   async dashboard(context: AccessContext) {
     const ids = await this.scope.getOrganizationIds(context);
-    const accountWhere = { organizationId: ids ? { in: ids } : undefined };
-    const [accounts, pendingRebates, pendingOrders, pendingSettlements] = await Promise.all([
-      this.prisma.account.findMany({ where: accountWhere, select: { currentBalance: true } }),
-      this.prisma.rebateRecord.count({ where: { status: 'PENDING_CONFIRMATION', customer: { agentId: ids ? { in: ids } : undefined } } }),
-      this.prisma.purchaseOrder.count({ where: { organizationId: ids ? { in: ids } : undefined, status: { in: [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.PENDING_CONFIRMATION, PurchaseOrderStatus.PENDING_REVIEW] } } }),
-      this.prisma.settlement.count({ where: { organizationId: ids ? { in: ids } : undefined, status: SettlementStatus.DRAFT } }),
+    const orgWhere = ids ? { in: ids } : undefined;
+    const customerWhere = ids ? { agentId: { in: ids } } : undefined;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const monthStart = new Date(todayStart);
+    monthStart.setDate(monthStart.getDate() - 30);
+    const rechargeWhere = {
+      businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT,
+      occurredAt: { gte: todayStart },
+      promotionAccount: { organizationId: orgWhere },
+    };
+    const profitOf = (row: { changeAmount: Prisma.Decimal; customerRebate: Prisma.Decimal | null; costRebate: Prisma.Decimal | null }) => {
+      const amount = toMoney(row.changeAmount, '充值金额');
+      const customerRate = toMoney(row.customerRebate ?? new Prisma.Decimal(0), '客户返点').div(100);
+      const costRate = toMoney(row.costRebate ?? new Prisma.Decimal(0), '成本返点').div(100);
+      const customerPaid = amount.div(Prisma.Decimal.add(1, customerRate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const costPaid = amount.div(Prisma.Decimal.add(1, costRate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      return customerPaid.sub(costPaid);
+    };
+    const [todayRechargeAgg, todayRows, walletAgg, pendingRecharges, recentRows] = await Promise.all([
+      this.prisma.promotionTransaction.aggregate({ where: rechargeWhere, _sum: { changeAmount: true } }),
+      this.prisma.promotionTransaction.findMany({ where: rechargeWhere, select: { changeAmount: true, customerRebate: true, costRebate: true } }),
+      this.prisma.customerWallet.aggregate({ where: { customer: customerWhere }, _sum: { cashBalance: true } }),
+      this.prisma.rechargeRequest.count({ where: { status: RechargeRequestStatus.PENDING, customer: customerWhere } }),
+      this.prisma.promotionTransaction.findMany({
+        where: { businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT, occurredAt: { gte: monthStart }, promotionAccount: { organizationId: orgWhere } },
+        orderBy: { occurredAt: 'desc' },
+        take: 200,
+        include: { promotionAccount: { select: { accountName: true, customer: { select: { name: true } } } } },
+      }),
     ]);
-    return { accountBalance: moneyToString(accounts.reduce((sum, item) => sum.add(item.currentBalance), zero())), accountCount: accounts.length, pendingRebates, pendingOrders, pendingSettlements };
+    const todayProfit = todayRows.reduce((sum, row) => sum.add(profitOf(row)), zero());
+    const rechargeOverview = recentRows.map((row) => ({
+      id: row.id,
+      transactionNo: row.transactionNo,
+      accountName: row.promotionAccount?.accountName || '',
+      customerName: row.promotionAccount?.customer?.name || '',
+      amount: moneyToString(row.changeAmount),
+      remitAmount: moneyToString(row.remitAmount ?? 0),
+      customerRebate: moneyToString(row.customerRebate ?? new Prisma.Decimal(0)),
+      costRebate: moneyToString(row.costRebate ?? new Prisma.Decimal(0)),
+      profit: moneyToString(profitOf(row)),
+      occurredAt: row.occurredAt,
+    }));
+    return {
+      accountBalance: moneyToString(todayRechargeAgg._sum.changeAmount ?? zero()),
+      accountCount: moneyToString(walletAgg._sum.cashBalance ?? zero()),
+      pendingRebates: moneyToString(todayProfit),
+      pendingOrders: pendingRecharges,
+      pendingSettlements: 0,
+      rechargeOverview,
+    };
   }
 
   async auditLogs(query: ListQueryDto, context: AccessContext) {

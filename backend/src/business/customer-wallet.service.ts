@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCustomerWalletDto, CustomerWalletListQueryDto, CustomerWalletTransactionQueryDto, WalletAdjustmentDirection, WalletAdjustmentDto, WalletAdvanceUpdateDto, WalletAdvanceRepayDto, WalletAdvanceWaiveDto, WalletComparisonOperator, WalletCreditUpdateDto, WalletOpeningBalanceDto } from './business.dto';
+import { CreateCustomerWalletDto, CustomerWalletListQueryDto, CustomerWalletTransactionQueryDto, WalletAdjustmentDirection, WalletAdjustmentDto, WalletAdvanceUpdateDto, WalletAdvanceRepayDto, WalletAdvanceWaiveDto, WalletComparisonOperator, WalletCreditUpdateDto, WalletOpeningBalanceDto, UpdateWalletNameDto } from './business.dto';
 
 @Injectable()
 export class CustomerWalletService {
@@ -27,7 +27,7 @@ export class CustomerWalletService {
       await this.audit(tx, context, created.organizationId, created.id, 'CUSTOMER_WALLET_CREATE', null, { walletName: created.walletName, unit: created.unit });
       return created;
     });
-    return this.walletView(wallet, new Prisma.Decimal(0), customer);
+    return this.walletView(wallet, customer);
   }
 
   async list(query: CustomerWalletListQueryDto, context: AccessContext) {
@@ -41,13 +41,12 @@ export class CustomerWalletService {
         unit: query.unit,
         walletType: query.walletType,
         status: query.status,
-        customer: query.keyword ? { OR: [{ name: { contains: query.keyword, mode: 'insensitive' } }, { customerCode: { contains: query.keyword, mode: 'insensitive' } }] } : undefined,
+        customer: query.keyword ? { OR: [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }] } : undefined,
       },
       include: { customer: { select: { id: true, name: true, customerCode: true, agentId: true } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     });
-    const groupBalances = await this.getGroupBalances(rows.map((row) => row.customerId));
-    const views = rows.map((row) => this.walletView(row, groupBalances.get(row.customerId) || new Prisma.Decimal(0), row.customer));
+    const views = rows.map((row) => this.walletView(row, row.customer));
     const filtered = views.filter((row) => this.matchesComparison(new Prisma.Decimal(row.totalBalance), query.totalBalanceOperator, query.totalBalance) && this.matchesComparison(new Prisma.Decimal(row.advanceOutstanding), query.advanceOperator, query.advanceOutstanding) && this.matchesComparison(new Prisma.Decimal(row.creditLimit), query.creditLimitOperator, query.creditLimit));
     const start = (query.page - 1) * query.pageSize;
     return { items: filtered.slice(start, start + query.pageSize), total: filtered.length, page: query.page, pageSize: query.pageSize };
@@ -56,8 +55,7 @@ export class CustomerWalletService {
   async getById(id: string, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_WALLET_VIEW');
     const wallet = await this.getWallet(id, context);
-    const groupBalance = (await this.getGroupBalances([wallet.customerId])).get(wallet.customerId) || new Prisma.Decimal(0);
-    return this.walletView(wallet, groupBalance, wallet.customer);
+    return this.walletView(wallet, wallet.customer);
   }
 
   async listTransactions(walletId: string, query: CustomerWalletTransactionQueryDto, context: AccessContext) {
@@ -82,11 +80,19 @@ export class CustomerWalletService {
     return { items: items.slice(start, start + query.pageSize), total: items.length, page: query.page, pageSize: query.pageSize };
   }
 
+  async updateName(walletId: string, dto: UpdateWalletNameDto, context: AccessContext) {
+    this.assertPermission(context, 'FINANCE_WALLET_ADJUST');
+    const wallet = await this.getWallet(walletId, context);
+    this.assertActive(wallet.status);
+    const updated = await this.prisma.customerWallet.update({ where: { id: walletId }, data: { walletName: dto.walletName.trim() }, include: { customer: { select: { id: true, name: true, customerCode: true } } } });
+    return this.walletView(updated, updated.customer);
+  }
+
   async openingBalance(walletId: string, dto: WalletOpeningBalanceDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_WALLET_OPENING_BALANCE');
     const amount = toMoney(dto.amount, '期初余额');
     if (amount.isZero()) throw new BadRequestException('期初余额不能为0');
-    return this.createLedger(walletId, CustomerWalletTransactionType.OPENING_BALANCE, amount, dto, context, 'CUSTOMER_WALLET_OPENING_BALANCE');
+    return this.createLedger(walletId, CustomerWalletTransactionType.OPENING_BALANCE, amount, { ...dto, fundType: dto.fundType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE' }, context, 'CUSTOMER_WALLET_OPENING_BALANCE');
   }
 
   async adjust(walletId: string, dto: WalletAdjustmentDto, context: AccessContext) {
@@ -97,7 +103,7 @@ export class CustomerWalletService {
     const amount = toMoney(dto.amount, '调整金额');
     if (amount.lte(0)) throw new BadRequestException('调整金额必须大于0');
     const changeAmount = dto.type === CustomerWalletTransactionType.ADJUSTMENT_RED || (dto.type === CustomerWalletTransactionType.MANUAL_ADJUSTMENT && dto.direction === WalletAdjustmentDirection.EXPENSE) ? amount.negated() : amount;
-    return this.createLedger(walletId, dto.type, changeAmount, dto, context, `CUSTOMER_WALLET_${dto.type}`);
+    return this.createLedger(walletId, dto.type, changeAmount, { ...dto, fundType: dto.fundType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE' }, context, `CUSTOMER_WALLET_${dto.type}`);
   }
 
   async updateCredit(walletId: string, dto: WalletCreditUpdateDto, context: AccessContext) {
@@ -140,7 +146,7 @@ export class CustomerWalletService {
       await this.audit(tx, context, locked.organizationId, walletId, 'CUSTOMER_WALLET_CREDIT_UPDATE', { creditLimit: moneyToString(locked.creditLimit), creditUsed: moneyToString(locked.creditUsed) }, { creditLimit: moneyToString(creditLimit), creditUsed: moneyToString(creditUsed), effectiveAt: dto.effectiveAt || new Date().toISOString(), remark: dto.remark || null });
       return row;
     });
-    return this.walletView(updated, (await this.getGroupBalances([updated.customerId])).get(updated.customerId) || new Prisma.Decimal(0));
+    return this.walletView(updated);
   }
 
   async updateAdvance(walletId: string, dto: WalletAdvanceUpdateDto, context: AccessContext) {
@@ -173,7 +179,7 @@ export class CustomerWalletService {
       await this.audit(tx, context, locked.organizationId, walletId, 'CUSTOMER_WALLET_ADVANCE_UPDATE', { advanceOutstanding: moneyToString(locked.advanceOutstanding) }, { advanceOutstanding: moneyToString(amount), effectiveAt: dto.effectiveAt || new Date().toISOString(), remark: dto.remark || null });
       return row;
     });
-    return this.walletView(updated, (await this.getGroupBalances([updated.customerId])).get(updated.customerId) || new Prisma.Decimal(0));
+    return this.walletView(updated);
   }
 
   async repayAdvance(walletId: string, dto: WalletAdvanceRepayDto, context: AccessContext) {
@@ -213,7 +219,7 @@ export class CustomerWalletService {
       await this.audit(tx, context, locked.organizationId, walletId, 'CUSTOMER_WALLET_ADVANCE_REPAY', { advanceOutstanding: moneyToString(locked.advanceOutstanding), cashBalance: moneyToString(locked.cashBalance) }, { advanceOutstanding: moneyToString(newAdvance), cashBalance: moneyToString(balanceAfter), repayAmount: moneyToString(amount), transactionNo, remark: dto.remark || null });
       return row;
     });
-    return this.walletView(updated, (await this.getGroupBalances([updated.customerId])).get(updated.customerId) || new Prisma.Decimal(0));
+    return this.walletView(updated);
   }
 
   async waiveAdvance(walletId: string, dto: WalletAdvanceWaiveDto, context: AccessContext) {
@@ -251,7 +257,7 @@ export class CustomerWalletService {
       await this.audit(tx, context, locked.organizationId, walletId, 'CUSTOMER_WALLET_ADVANCE_WAIVE', { advanceOutstanding: moneyToString(locked.advanceOutstanding) }, { advanceOutstanding: moneyToString(newAdvance), waiveAmount: moneyToString(amount), reason: dto.reason, transactionNo, remark: dto.remark || null });
       return row;
     });
-    return this.walletView(updated, (await this.getGroupBalances([updated.customerId])).get(updated.customerId) || new Prisma.Decimal(0));
+    return this.walletView(updated);
   }
 
   async checkBalance(walletId: string, context: AccessContext) {
@@ -272,7 +278,7 @@ export class CustomerWalletService {
     if (!wallet || wallet.organizationId !== input.organizationId) throw new BadRequestException('客户未配置当前组织的外采钱包');
     if (wallet.status !== AccountStatus.ACTIVE) throw new BadRequestException('客户钱包已停用，不能执行外采钱包联动');
     if (wallet.unit !== AccountUnit.CNY) throw new BadRequestException('外采钱包必须使用CNY单位');
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${wallet.id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${wallet.id} FOR UPDATE`);
     const idempotencyKey = `PURCHASE_ORDER:${input.orderNo}:CUSTOMER_WALLET`;
     const existing = await tx.customerWalletTransaction.findUnique({ where: { idempotencyKey } });
     if (existing) return { idempotent: true, transaction: this.transactionView(existing) };
@@ -301,49 +307,87 @@ export class CustomerWalletService {
 
   async applyReceivePostingInTransaction(
     tx: Prisma.TransactionClient,
-    input: { customerId: string; organizationId: string; receiveRecordId: string; receiveNo: string; walletCreditAmount: Prisma.Decimal; operatorId: string; remark?: string },
+    input: { customerId: string; organizationId: string; receiveRecordId: string; receiveNo: string; walletCreditAmount: Prisma.Decimal; operatorId: string; fundType?: 'PUBLIC' | 'PRIVATE'; publicAmount?: Prisma.Decimal; remark?: string },
   ) {
     const wallet = await tx.customerWallet.findUnique({ where: { customerId_walletType: { customerId: input.customerId, walletType: CustomerWalletType.FINANCE_V } } });
     if (!wallet || wallet.organizationId !== input.organizationId) throw new BadRequestException('客户未配置财务V钱包');
     if (wallet.status !== AccountStatus.ACTIVE) throw new BadRequestException('客户财务V钱包已停用，不能入账');
     if (wallet.unit !== AccountUnit.CNY) throw new BadRequestException('财务V钱包必须使用CNY单位');
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${wallet.id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${wallet.id} FOR UPDATE`);
     const idempotencyKey = `RECEIVE_POSTING:${input.receiveRecordId}`;
     const existing = await tx.customerWalletTransaction.findUnique({ where: { idempotencyKey } });
     if (existing) return { idempotent: true, transaction: this.transactionView(existing) };
     const changeAmount = input.walletCreditAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     if (changeAmount.lte(0)) throw new BadRequestException('V钱包入账金额必须大于0');
-    const balanceBefore = toMoney(wallet.cashBalance, '客户V钱包余额');
-    const balanceAfter = balanceBefore.add(changeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo: this.generateTransactionNo(), walletId: wallet.id, unit: wallet.unit, businessType: CustomerWalletTransactionType.RECEIVE_POSTING, businessNo: input.receiveNo, changeAmount, balanceBefore, balanceAfter, operatorId: input.operatorId, remark: input.remark?.trim() || '收款入账进入客户财务V钱包', idempotencyKey } });
-    await tx.customerWallet.update({ where: { id: wallet.id }, data: { cashBalance: balanceAfter } });
-    return { idempotent: false, transaction: this.transactionView(transaction), walletId: wallet.id, balanceBefore, balanceAfter };
+    // 按收款明细中的对公/对私金额拆分入账，避免分类余额永远为 0
+    const publicAmount = input.publicAmount
+      ? Prisma.Decimal.min(input.publicAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP), changeAmount)
+      : new Prisma.Decimal(0);
+    const privateAmount = changeAmount.sub(publicAmount);
+    const parts: Array<{ fundType: 'PUBLIC' | 'PRIVATE'; amount: Prisma.Decimal }> = [];
+    if (publicAmount.gt(0)) parts.push({ fundType: 'PUBLIC', amount: publicAmount });
+    if (privateAmount.gt(0)) parts.push({ fundType: 'PRIVATE', amount: privateAmount });
+    if (!parts.length) parts.push({ fundType: input.fundType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE', amount: changeAmount });
+    let runningBalance = toMoney(wallet.cashBalance, '客户V钱包余额');
+    let publicBalance = toMoney(wallet.cashBalancePublic ?? 0, '对公余额');
+    let privateBalance = toMoney(wallet.cashBalancePrivate ?? 0, '对私余额');
+    let firstTransaction: Awaited<ReturnType<typeof tx.customerWalletTransaction.create>> | null = null;
+    for (const [index, part] of parts.entries()) {
+      const partBefore = runningBalance;
+      const partAfter = partBefore.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo: this.generateTransactionNo(), walletId: wallet.id, unit: wallet.unit, businessType: CustomerWalletTransactionType.RECEIVE_POSTING, businessNo: input.receiveNo, changeAmount: part.amount, balanceBefore: partBefore, balanceAfter: partAfter, fundType: part.fundType, operatorId: input.operatorId, remark: input.remark?.trim() || '收款入账进入客户财务V钱包', idempotencyKey: index === 0 ? idempotencyKey : `${idempotencyKey}:${part.fundType}` } });
+      if (!firstTransaction) firstTransaction = transaction;
+      runningBalance = partAfter;
+      if (part.fundType === 'PUBLIC') publicBalance = publicBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      else privateBalance = privateBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    }
+    await tx.customerWallet.update({ where: { id: wallet.id }, data: { cashBalance: runningBalance, cashBalancePublic: publicBalance, cashBalancePrivate: privateBalance } });
+    return { idempotent: false, transaction: this.transactionView(firstTransaction!), walletId: wallet.id, balanceBefore: toMoney(wallet.cashBalance, '客户V钱包余额'), balanceAfter: runningBalance };
   }
 
   async applyReceiveRefundInTransaction(
     tx: Prisma.TransactionClient,
-    input: { customerId: string; organizationId: string; receiveRecordId: string; refundNo: string; refundAmount: Prisma.Decimal; operatorId: string; idempotencyKey: string; remark?: string },
+    input: { customerId: string; organizationId: string; receiveRecordId: string; refundNo: string; refundAmount: Prisma.Decimal; operatorId: string; idempotencyKey: string; fundType?: 'PUBLIC' | 'PRIVATE'; publicAmount?: Prisma.Decimal; remark?: string },
   ) {
     const wallet = await tx.customerWallet.findUnique({ where: { customerId_walletType: { customerId: input.customerId, walletType: CustomerWalletType.FINANCE_V } } });
     if (!wallet || wallet.organizationId !== input.organizationId) throw new BadRequestException('客户未配置财务V钱包');
     if (wallet.status !== AccountStatus.ACTIVE || wallet.unit !== AccountUnit.CNY) throw new BadRequestException('客户财务V钱包不可退款');
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${wallet.id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${wallet.id} FOR UPDATE`);
     const idempotencyKey = `RECEIVE_REFUND:${input.receiveRecordId}:${input.idempotencyKey}`;
     const existing = await tx.customerWalletTransaction.findUnique({ where: { idempotencyKey } });
     if (existing) return { idempotent: true, transaction: this.transactionView(existing) };
     const changeAmount = input.refundAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).negated();
-    const balanceBefore = toMoney(wallet.cashBalance, '客户V钱包余额');
-    const balanceAfter = balanceBefore.add(changeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo: this.generateTransactionNo(), walletId: wallet.id, unit: wallet.unit, businessType: CustomerWalletTransactionType.RECEIVE_REFUND, businessNo: input.refundNo, changeAmount, balanceBefore, balanceAfter, operatorId: input.operatorId, remark: input.remark?.trim() || '收款退款冲减客户财务V钱包', idempotencyKey } });
-    await tx.customerWallet.update({ where: { id: wallet.id }, data: { cashBalance: balanceAfter } });
-    return { idempotent: false, transaction: this.transactionView(transaction), walletId: wallet.id, balanceBefore, balanceAfter };
+    // 退款按原收款的对公/对私构成拆分冲减，避免分类余额错位
+    const refundPublic = input.publicAmount
+      ? Prisma.Decimal.min(input.publicAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP), changeAmount.abs())
+      : new Prisma.Decimal(0);
+    const refundPrivate = changeAmount.abs().sub(refundPublic);
+    const parts: Array<{ fundType: 'PUBLIC' | 'PRIVATE'; amount: Prisma.Decimal }> = [];
+    if (refundPublic.gt(0)) parts.push({ fundType: 'PUBLIC', amount: refundPublic.negated() });
+    if (refundPrivate.gt(0)) parts.push({ fundType: 'PRIVATE', amount: refundPrivate.negated() });
+    if (!parts.length) parts.push({ fundType: input.fundType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE', amount: changeAmount });
+    let runningBalance = toMoney(wallet.cashBalance, '客户V钱包余额');
+    let publicBalance = toMoney(wallet.cashBalancePublic ?? 0, '对公余额');
+    let privateBalance = toMoney(wallet.cashBalancePrivate ?? 0, '对私余额');
+    let firstTransaction: Awaited<ReturnType<typeof tx.customerWalletTransaction.create>> | null = null;
+    for (const [index, part] of parts.entries()) {
+      const partBefore = runningBalance;
+      const partAfter = partBefore.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo: this.generateTransactionNo(), walletId: wallet.id, unit: wallet.unit, businessType: CustomerWalletTransactionType.RECEIVE_REFUND, businessNo: input.refundNo, changeAmount: part.amount, balanceBefore: partBefore, balanceAfter: partAfter, fundType: part.fundType, operatorId: input.operatorId, remark: input.remark?.trim() || '收款退款冲减客户财务V钱包', idempotencyKey: index === 0 ? idempotencyKey : `${idempotencyKey}:${part.fundType}` } });
+      if (!firstTransaction) firstTransaction = transaction;
+      runningBalance = partAfter;
+      if (part.fundType === 'PUBLIC') publicBalance = publicBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      else privateBalance = privateBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    }
+    await tx.customerWallet.update({ where: { id: wallet.id }, data: { cashBalance: runningBalance, cashBalancePublic: publicBalance, cashBalancePrivate: privateBalance } });
+    return { idempotent: false, transaction: this.transactionView(firstTransaction!), walletId: wallet.id, balanceBefore: toMoney(wallet.cashBalance, '客户V钱包余额'), balanceAfter: runningBalance };
   }
 
   async syncGroupBalanceInTransaction(tx: Prisma.TransactionClient, customerId: string) {
     return;
   }
 
-  private async createLedger(walletId: string, businessType: CustomerWalletTransactionType, changeAmount: Prisma.Decimal, dto: { businessNo?: string; idempotencyKey?: string; occurredAt?: string; remark?: string }, context: AccessContext, action: string) {
+  private async createLedger(walletId: string, businessType: CustomerWalletTransactionType, changeAmount: Prisma.Decimal, dto: { businessNo?: string; idempotencyKey?: string; occurredAt?: string; remark?: string; fundType?: string }, context: AccessContext, action: string) {
     const occurredAt = dto.occurredAt ? new Date(dto.occurredAt) : new Date();
     if (Number.isNaN(occurredAt.getTime())) throw new BadRequestException('发生时间格式不正确');
     return this.prisma.$transaction(async (tx) => {
@@ -359,10 +403,17 @@ export class CustomerWalletService {
       const balanceBefore = toMoney(wallet.cashBalance, '钱包当前余额');
       const balanceAfter = balanceBefore.add(changeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       const transactionNo = this.generateTransactionNo();
-      const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo, walletId, unit: wallet.unit, businessType, businessNo: dto.businessNo?.trim() || null, changeAmount: changeAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP), balanceBefore, balanceAfter, operatorId: context.sub, occurredAt, remark: dto.remark?.trim() || null, idempotencyKey: dto.idempotencyKey?.trim() || null } });
-      const updated = await tx.customerWallet.update({ where: { id: walletId }, data: { cashBalance: balanceAfter } });
+      const fundType = dto.fundType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
+      const transaction = await tx.customerWalletTransaction.create({ data: { transactionNo, walletId, unit: wallet.unit, businessType, businessNo: dto.businessNo?.trim() || null, changeAmount: changeAmount.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP), balanceBefore, balanceAfter, fundType, operatorId: context.sub, occurredAt, remark: dto.remark?.trim() || null, idempotencyKey: dto.idempotencyKey?.trim() || null } });
+      const updateData: Prisma.CustomerWalletUpdateInput = { cashBalance: balanceAfter };
+      if (fundType === 'PUBLIC') {
+        updateData.cashBalancePublic = toMoney(wallet.cashBalancePublic ?? 0, '对公余额').add(changeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      } else {
+        updateData.cashBalancePrivate = toMoney(wallet.cashBalancePrivate ?? 0, '对私余额').add(changeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      }
+      const updated = await tx.customerWallet.update({ where: { id: walletId }, data: updateData });
       await this.audit(tx, context, wallet.organizationId, walletId, action, { cashBalance: moneyToString(balanceBefore) }, { cashBalance: moneyToString(balanceAfter), transactionNo, changeAmount: moneyToString(changeAmount), businessType });
-      return { idempotent: false, transaction: this.transactionView(transaction), wallet: this.walletView(updated, wallet.groupBalance) };
+      return { idempotent: false, transaction: this.transactionView(transaction), wallet: this.walletView(updated) };
     });
   }
 
@@ -374,29 +425,22 @@ export class CustomerWalletService {
   }
 
   private async lockWallet(tx: Prisma.TransactionClient, id: string, context: AccessContext) {
-    await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "customer_wallets" WHERE "id" = ${id}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${id} FOR UPDATE`);
     const wallet = await tx.customerWallet.findUnique({ where: { id }, include: { customer: { select: { id: true, name: true, customerCode: true, agentId: true } } } });
     if (!wallet) throw new NotFoundException('客户钱包不存在');
     await this.scope.assertOrganizationAccess(wallet.organizationId, context);
     return wallet;
   }
 
-  private async getGroupBalances(customerIds: string[]) {
-    if (!customerIds.length) return new Map<string, Prisma.Decimal>();
-    const rows = await this.prisma.promotionAccount.groupBy({
-      by: ['customerId'],
-      where: { customerId: { in: customerIds }, ownerType: PromotionAccountOwnerType.CUSTOMER, unit: PromotionAccountUnit.ACCOUNT_CREDIT },
-      _sum: { currentBalance: true },
-    });
-    return new Map(rows.map((row) => [row.customerId, row._sum.currentBalance ?? new Prisma.Decimal(0)]));
-  }
 
-  private walletView(row: any, groupBalance: Prisma.Decimal, customer?: any) {
-    const currentGroup = groupBalance;
+  private walletView(row: any, customer?: any) {
+    const currentGroup = toMoney(row.creditUsed, '授信已使用').add(toMoney(row.advanceOutstanding, '垫款未还')).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const cashBalance = toMoney(row.cashBalance, '钱包现金余额');
+    const cashBalancePublic = toMoney(row.cashBalancePublic ?? 0, '对公余额');
+    const cashBalancePrivate = toMoney(row.cashBalancePrivate ?? 0, '对私余额');
     const totalBalance = cashBalance.add(currentGroup).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const creditAvailable = toMoney(row.creditLimit, '授信额度').sub(toMoney(row.creditUsed, '授信已使用金额')).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    return { id: row.id, customerId: row.customerId, organizationId: row.organizationId, walletName: row.walletName, walletType: row.walletType, unit: row.unit, cashBalance: moneyToString(cashBalance), groupBalance: moneyToString(currentGroup), totalBalance: moneyToString(totalBalance), creditLimit: moneyToString(row.creditLimit), creditUsed: moneyToString(row.creditUsed), creditAvailable: moneyToString(creditAvailable), advanceOutstanding: moneyToString(row.advanceOutstanding), status: row.status, createdAt: row.createdAt, updatedAt: row.updatedAt, customer: customer || row.customer };
+    return { id: row.id, customerId: row.customerId, organizationId: row.organizationId, walletName: row.walletName, walletType: row.walletType, unit: row.unit, cashBalance: moneyToString(cashBalance), cashBalancePublic: moneyToString(cashBalancePublic), cashBalancePrivate: moneyToString(cashBalancePrivate), groupBalance: moneyToString(currentGroup), totalBalance: moneyToString(totalBalance), creditLimit: moneyToString(row.creditLimit), creditUsed: moneyToString(row.creditUsed), creditAvailable: moneyToString(creditAvailable), advanceOutstanding: moneyToString(row.advanceOutstanding), status: row.status, createdAt: row.createdAt, updatedAt: row.updatedAt, customer: customer || row.customer };
   }
 
   private transactionView(row: any) { return { id: row.id, transactionNo: row.transactionNo, walletId: row.walletId, unit: row.unit, businessType: row.businessType, businessNo: row.businessNo, changeAmount: moneyToString(row.changeAmount), balanceBefore: moneyToString(row.balanceBefore), balanceAfter: moneyToString(row.balanceAfter), operatorId: row.operatorId, occurredAt: row.occurredAt, remark: row.remark }; }

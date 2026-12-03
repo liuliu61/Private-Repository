@@ -34,13 +34,13 @@
 
 ```bash
 cd /www/wwwroot
-git clone https://github.com/liuliu61/Private-Repository.git agent-finance
+git clone https://github.com/<your-org>/<your-repo>.git agent-finance
 cd agent-finance
 ```
 
 如果是私有仓库，需要用带 token 的地址：
 ```bash
-git clone https://你的token@github.com/liuliu61/Private-Repository.git agent-finance
+git clone https://<your-token>@github.com/<your-org>/<your-repo>.git agent-finance
 ```
 
 ---
@@ -58,7 +58,7 @@ vi .env
 修改以下内容：
 - `DATABASE_URL`：把 `数据库用户名`、`数据库密码`、`数据库名` 改成你第二步设置的
 - `JWT_SECRET`：改成 32 位以上随机字符串（执行 `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` 生成）
-- `CORS_ORIGIN`：改成你的域名，如 `https://qd.yqjxa.cn`
+- `CORS_ORIGIN`：改成你的域名，如 `https://<your-domain>`
 
 ### 4.2 前端环境变量
 
@@ -68,7 +68,7 @@ cp .env.example .env
 vi .env
 ```
 
-修改 `NEXT_PUBLIC_API_URL` 为你的域名，如 `https://qd.yqjxa.cn/api`
+修改 `NEXT_PUBLIC_API_URL` 为你的域名，如 `https://<your-domain>/api`
 
 > ⚠️ 注意：Prisma 读取的是 `backend/.env`，不是项目根目录的 `.env`。务必确保 `backend/.env` 存在且配置正确。
 
@@ -139,7 +139,7 @@ cp /www/wwwroot/agent-finance/deploy/nginx.conf.example /www/server/panel/vhost/
 
 ### 7.2 修改域名
 
-编辑 `/www/server/panel/vhost/nginx/你的域名.conf`，把所有 `qd.yqjxa.cn` 替换成你的域名（共 6 处）。
+编辑 `/www/server/panel/vhost/nginx/你的域名.conf`，把所有 `your-domain.com` 替换成你的域名（共 6 处）。
 
 如果前端或后端端口不是默认的 3003/3001，同步修改 `proxy_pass` 对应的端口。
 
