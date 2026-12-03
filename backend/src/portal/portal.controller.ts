@@ -199,6 +199,16 @@ export class PortalController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('admin/refund-requests/:id/approve')
+  adminApproveRefund(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: any) {
+    return this.service.adminApproveRefund(req.user as any, id, dto);
+  }
+
+  @Post('admin/refund-requests/:id/reject')
+  adminRejectRefund(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: any) {
+    return this.service.adminRejectRefund(req.user as any, id, dto);
+  }
+
   @Get('admin/refund-requests')
   async adminListRefundRequests(@Query() query: { status?: string; page?: number; pageSize?: number }) {
     return this.service.adminListRefundRequests(query);
@@ -220,6 +230,11 @@ export class PortalController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('admin/recharge-requests/:id/confirm')
+  adminConfirmRecharge(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: any) {
+    return this.service.adminConfirmRecharge(req.user as any, id, dto);
+  }
+
   @Post('admin/recharge-requests/:id/update')
   adminUpdateRechargeRequest(@Param('id') id: string, @Body() dto: { promotionAccountId?: string; portId?: string | null; amount?: string; fundType?: string; status?: string; remark?: string; customerRebate?: string | null; costRebate?: string | null; rejectReason?: string }) {
     return this.service.adminUpdateRechargeRequest(id, dto);

@@ -39,7 +39,13 @@ export async function apiRequest<T = any>(
     let errorMessage = `请求失败 (${res.status})`;
     try {
       const err = await res.json();
-      errorMessage = err.message || err.error || errorMessage;
+      // 后端校验错误的 message 是数组，直接塞进 Error 会显示成一条逗号串
+      const raw = err.message ?? err.error;
+      if (Array.isArray(raw)) {
+        errorMessage = raw.filter(Boolean).join('；') || errorMessage;
+      } else if (typeof raw === 'string' && raw) {
+        errorMessage = raw;
+      }
       if (err.statusCode === 401) {
         errorMessage = '登录已过期，请重新登录';
       }

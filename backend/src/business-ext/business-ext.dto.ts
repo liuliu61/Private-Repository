@@ -1,4 +1,5 @@
 import { IsString, IsOptional, IsUUID, IsBoolean, IsNumber, IsArray, IsDecimal } from 'class-validator';
+import { Type } from 'class-transformer';
 
 // 打款账户
 export class CreatePaymentAccountDto {
@@ -83,6 +84,8 @@ export class CreateReceiveRefundDto {
   receiveRecordId: string;
   @IsUUID()
   customerId: string;
+  @Type(() => Number)
+  @IsNumber({}, { message: '退款金额格式不正确' })
   amount: number;
   @IsOptional()
   @IsString()

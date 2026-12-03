@@ -72,7 +72,9 @@ export class ServiceFeeReconciliationService {
 
   private view(row: any) {
     const serviceFee = (row.serviceFeeDetails || []).reduce((sum: Prisma.Decimal, detail: any) => sum.add(detail.amount), new Prisma.Decimal(0));
-    return { id: row.id, transactionNo: row.bankTransaction.transactionNo, paymentAccount: { name: row.bankTransaction.counterpartyName, account: row.bankTransaction.counterpartyAccount }, receivingAccount: row.bankTransaction.account, transactionTime: row.bankTransaction.occurredAt, amount: moneyToString(row.amount), serviceFee: moneyToString(serviceFee), serviceFeeDetails: (row.serviceFeeDetails || []).map((detail: any) => ({ ...detail, amount: moneyToString(detail.amount) })), customer: row.customer, business: row.customer?.departmentId || null, remark: row.remark || row.bankTransaction.remark, source: { type: 'RECEIVE_RECORD', id: row.id, receiveNo: row.receiveNo, bankTransactionId: row.bankTransactionId } };
+    // 手工回款单没有关联银行流水，全部字段需兜底，否则整页 500
+    const bank = row.bankTransaction;
+    return { id: row.id, transactionNo: bank?.transactionNo || row.receiveNo, paymentAccount: { name: bank?.counterpartyName || row.payerName || null, account: bank?.counterpartyAccount || null }, receivingAccount: bank?.account || null, transactionTime: bank?.occurredAt || row.receivedAt, amount: moneyToString(row.amount), serviceFee: moneyToString(serviceFee), serviceFeeDetails: (row.serviceFeeDetails || []).map((detail: any) => ({ ...detail, amount: moneyToString(detail.amount) })), customer: row.customer, business: row.customer?.departmentId || null, remark: row.remark || bank?.remark || null, source: { type: 'RECEIVE_RECORD', id: row.id, receiveNo: row.receiveNo, bankTransactionId: row.bankTransactionId } };
   }
 
   private escape(value: string) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }

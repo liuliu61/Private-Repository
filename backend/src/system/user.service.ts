@@ -7,6 +7,12 @@ import { CreateUserDto, UpdateUserDto, ResetPasswordDto, AssignRolesDto } from '
 export class UserManagementService {
   constructor(private prisma: PrismaService) {}
 
+  private stripPassword<T extends Record<string, any>>(user: T | null): Omit<T, 'passwordHash'> | null {
+    if (!user) return null;
+    const { passwordHash, ...rest } = user as any;
+    return rest;
+  }
+
   async findAll(page = 1, pageSize = 20, keyword?: string, departmentId?: string) {
     const where: any = {};
     if (keyword) {
@@ -30,7 +36,7 @@ export class UserManagementService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    return { items, total, page, pageSize };
+    return { items: items.map((item) => this.stripPassword(item)), total, page, pageSize };
   }
 
   async findOne(id: string) {
@@ -42,7 +48,7 @@ export class UserManagementService {
       },
     });
     if (!user) throw new NotFoundException('用户不存在');
-    return user;
+    return this.stripPassword(user);
   }
 
   async create(dto: CreateUserDto) {
@@ -54,10 +60,11 @@ export class UserManagementService {
     if (roleIds?.length) {
       createData.userRoles = { create: roleIds.map((roleId: string) => ({ roleId })) };
     }
-    return this.prisma.user.create({
+    const created = await this.prisma.user.create({
       data: createData,
       include: { userRoles: { include: { role: true } } },
     });
+    return this.stripPassword(created);
   }
 
   async update(id: string, dto: UpdateUserDto) {
@@ -74,11 +81,12 @@ export class UserManagementService {
           });
         }
       }
-      return tx.user.update({
+      const updated = await tx.user.update({
         where: { id },
         data: updateData,
         include: { userRoles: { include: { role: true } } },
       });
+      return this.stripPassword(updated);
     });
   }
 
@@ -100,7 +108,8 @@ export class UserManagementService {
           data: dto.roleIds.map((roleId) => ({ userId: id, roleId })),
         });
       }
-      return tx.user.findUnique({ where: { id }, include: { userRoles: { include: { role: true } } } });
+      const updated = await tx.user.findUnique({ where: { id }, include: { userRoles: { include: { role: true } } } });
+      return this.stripPassword(updated);
     });
   }
 

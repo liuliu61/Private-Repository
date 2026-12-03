@@ -30,9 +30,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (exception.name === 'PrismaClientKnownRequestError') {
         status = HttpStatus.BAD_REQUEST;
         error = 'Database Error';
-        const prismaError = exception as { code?: string; meta?: { target?: string[] } };
+        const prismaError = exception as { code?: string; meta?: { target?: string | string[] } };
         if (prismaError.code === 'P2002') {
-          message = `数据已存在: ${prismaError.meta?.target?.join(', ') || '唯一约束冲突'}`;
+          const target = prismaError.meta?.target;
+          const fields = Array.isArray(target) ? target.join(', ') : typeof target === 'string' ? target : '';
+          message = `数据已存在${fields ? `: ${fields}` : ''}，请更换后重试`;
           status = HttpStatus.CONFLICT;
         } else if (prismaError.code === 'P2025') {
           message = '记录不存在或已被删除';

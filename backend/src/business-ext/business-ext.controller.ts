@@ -17,6 +17,7 @@ import {
 } from './business-ext.dto';
 
 // 打款账户
+@UseGuards(JwtAuthGuard)
 @Controller('customer-payment-accounts')
 export class PaymentAccountController {
   constructor(private readonly service: PaymentAccountService, private readonly exportService: ExportService) {}
@@ -62,6 +63,7 @@ export class PaymentAccountController {
 }
 
 // 服务费配置
+@UseGuards(JwtAuthGuard)
 @Controller('service-fee-configs')
 export class ServiceFeeConfigController {
   constructor(private readonly service: ServiceFeeConfigService) {}
@@ -88,6 +90,7 @@ export class ServiceFeeConfigController {
 }
 
 // 政策变更申请
+@UseGuards(JwtAuthGuard)
 @Controller('policy-change-requests')
 export class PolicyChangeRequestController {
   constructor(private readonly service: PolicyChangeRequestService) {}
@@ -109,17 +112,17 @@ export class PolicyChangeRequestController {
 
   @Post()
   create(@Body() dto: CreatePolicyChangeRequestDto, @Req() req: any) {
-    return this.service.create(dto, req.user?.userId || req.user?.id);
+    return this.service.create(dto, req.user?.userId || req.user?.id || req.user?.sub);
   }
 
   @Post(':id/approve')
   approve(@Param('id') id: string, @Body() dto: ApprovePolicyChangeDto, @Req() req: any) {
-    return this.service.approve(id, req.user?.userId || req.user?.id, dto);
+    return this.service.approve(id, req.user?.userId || req.user?.id || req.user?.sub, dto);
   }
 
   @Post(':id/reject')
   reject(@Param('id') id: string, @Body() body: { reason: string }, @Req() req: any) {
-    return this.service.reject(id, req.user?.userId || req.user?.id, body.reason);
+    return this.service.reject(id, req.user?.userId || req.user?.id || req.user?.sub, body.reason);
   }
 
   @Delete(':id')
@@ -129,6 +132,7 @@ export class PolicyChangeRequestController {
 }
 
 // 收款单退款
+@UseGuards(JwtAuthGuard)
 @Controller('receive-refunds')
 export class ReceiveRefundController {
   constructor(private readonly service: ReceiveRefundService) {}
@@ -157,22 +161,22 @@ export class ReceiveRefundController {
 
   @Post()
   create(@Body() dto: CreateReceiveRefundDto, @Req() req: any) {
-    return this.service.create(dto, req.user?.userId || req.user?.id);
+    return this.service.create(dto, req.user?.userId || req.user?.id || req.user?.sub);
   }
 
   @Post(':id/approve')
   approve(@Param('id') id: string, @Body() dto: ApproveReceiveRefundDto, @Req() req: any) {
-    return this.service.approve(id, req.user?.userId || req.user?.id, dto);
+    return this.service.approve(id, req.user?.userId || req.user?.id || req.user?.sub, dto);
   }
 
   @Post(':id/reject')
   reject(@Param('id') id: string, @Body() body: { reason: string }, @Req() req: any) {
-    return this.service.reject(id, req.user?.userId || req.user?.id, body.reason);
+    return this.service.reject(id, req.user?.userId || req.user?.id || req.user?.sub, body.reason);
   }
 
   @Post(':id/execute')
   execute(@Param('id') id: string, @Req() req: any) {
-    return this.service.execute(id, req.user?.userId || req.user?.id);
+    return this.service.execute(id, req.user?.userId || req.user?.id || req.user?.sub);
   }
 
   @Delete(':id')

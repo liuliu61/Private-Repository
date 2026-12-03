@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { toMoney } from '../cashflow/utils/money.util';
 import { moneyToString } from '../cashflow/utils/money.util';
-import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto, UpdateAccountDto, UpdateCustomerSalesPersonDto } from './business.dto';
+import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto, UpdateAccountDto, UpdateCustomerSalesPersonDto, UpdateOrganizationDto } from './business.dto';
 
 const zero = () => new Prisma.Decimal(0);
 const money = (value?: string) => toMoney(value ?? '0', '金额');
@@ -22,7 +22,28 @@ export class BusinessService {
   async createOrganization(dto: CreateOrganizationDto, context: AccessContext) {
     if (!this.scope.isSuperAdmin(context)) throw new ForbiddenException('只有超级管理员可以创建组织');
     if (dto.parentId) await this.prisma.organization.findUniqueOrThrow({ where: { id: dto.parentId } }).catch(() => { throw new NotFoundException('上级组织不存在'); });
+    const exists = await this.prisma.organization.findUnique({ where: { code: dto.code } });
+    if (exists) throw new ConflictException('组织编码已存在');
     return this.prisma.organization.create({ data: { code: dto.code, name: dto.name, type: dto.type, parentId: dto.parentId } });
+  }
+
+  async updateOrganization(id: string, dto: UpdateOrganizationDto, context: AccessContext) {
+    if (!this.scope.isSuperAdmin(context)) throw new ForbiddenException('只有超级管理员可以修改组织');
+    const org = await this.prisma.organization.findUnique({ where: { id } });
+    if (!org) throw new NotFoundException('组织不存在');
+    if (dto.parentId) {
+      if (dto.parentId === id) throw new BadRequestException('上级组织不能是自己');
+      await this.prisma.organization.findUniqueOrThrow({ where: { id: dto.parentId } }).catch(() => { throw new NotFoundException('上级组织不存在'); });
+    }
+    return this.prisma.organization.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.type !== undefined ? { type: dto.type } : {}),
+        ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
   }
 
   async assignOrganization(dto: { userId: string; organizationId: string }, context: AccessContext) {
@@ -41,9 +62,10 @@ export class BusinessService {
 
   async createAccount(dto: CreateAccountDto, context: AccessContext) {
     if (!this.scope.isSuperAdmin(context) && !context.roles.includes('FINANCE')) throw new ForbiddenException('没有创建资金账户的权限');
-    if (dto.organizationId) await this.scope.assertOrganizationAccess(dto.organizationId, context);
+    const organizationId = dto.organizationId ?? (await this.scope.resolveOrganizationId(context));
+    await this.scope.assertOrganizationAccess(organizationId, context);
     const openingBalance = money(dto.openingBalance);
-    return this.prisma.account.create({ data: { name: dto.name, accountCode: dto.accountCode, accountType: dto.accountType, accountCategory: dto.accountCategory ?? 'PRIVATE', bankCardNo: dto.bankCardNo ?? null, organizationId: dto.organizationId, openingBalance, currentBalance: openingBalance, legacyBalanceSide: null } }).then((row) => ({ ...row, openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) }));
+    return this.prisma.account.create({ data: { name: dto.name, accountCode: dto.accountCode, accountType: dto.accountType, accountCategory: dto.accountCategory ?? 'PRIVATE', bankCardNo: dto.bankCardNo ?? null, organizationId, openingBalance, currentBalance: openingBalance, legacyBalanceSide: null } }).then((row) => ({ ...row, openingBalance: moneyToString(row.openingBalance), currentBalance: moneyToString(row.currentBalance) }));
   }
 
   async updateAccount(id: string, dto: UpdateAccountDto, context: AccessContext) {
@@ -121,8 +143,9 @@ export class BusinessService {
   }
 
   async createSupplier(dto: CreateSupplierDto, context: AccessContext) {
-    if (dto.organizationId) await this.scope.assertOrganizationAccess(dto.organizationId, context);
-    return this.prisma.supplier.create({ data: dto });
+    const organizationId = dto.organizationId ?? (await this.scope.resolveOrganizationId(context));
+    await this.scope.assertOrganizationAccess(organizationId, context);
+    return this.prisma.supplier.create({ data: { ...dto, organizationId } });
   }
 
   async listSupplierAccounts(supplierId: string, context: AccessContext) {

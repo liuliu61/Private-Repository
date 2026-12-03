@@ -1,4 +1,9 @@
 import { IsString, IsOptional, IsArray, IsUUID, IsEmail, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+
+/** 空字符串统一转为 undefined，避免可选字段被空串触发格式校验 */
+const EmptyToUndefined = () =>
+  Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value));
 
 export class CreateUserDto {
   @IsString()
@@ -12,15 +17,18 @@ export class CreateUserDto {
   displayName: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   phone?: string;
 
   @IsOptional()
-  @IsEmail()
+  @EmptyToUndefined()
+  @IsEmail({}, { message: '邮箱格式不正确' })
   email?: string;
 
   @IsOptional()
-  @IsUUID()
+  @EmptyToUndefined()
+  @IsUUID('4', { message: '部门参数不合法' })
   departmentId?: string;
 
   @IsOptional()
@@ -39,15 +47,18 @@ export class UpdateUserDto {
   displayName?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @IsString()
   phone?: string;
 
   @IsOptional()
-  @IsEmail()
+  @EmptyToUndefined()
+  @IsEmail({}, { message: '邮箱格式不正确' })
   email?: string;
 
   @IsOptional()
-  @IsUUID()
+  @EmptyToUndefined()
+  @IsUUID('4', { message: '部门参数不合法' })
   departmentId?: string;
 
   @IsOptional()

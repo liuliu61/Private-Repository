@@ -13,6 +13,14 @@ export class CreateOrganizationDto {
   @IsOptional() @IsUUID('4') parentId?: string;
 }
 
+export class UpdateOrganizationDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @IsOptional() @IsEnum(OrganizationType) type?: OrganizationType;
+  /** 传 null 表示改为顶级组织 */
+  @IsOptional() @IsUUID('4') parentId?: string | null;
+  @IsOptional() @IsIn(['ACTIVE', 'DISABLED']) status?: 'ACTIVE' | 'DISABLED';
+}
+
 export class AssignOrganizationDto { @IsUUID('4') organizationId!: string; @IsUUID('4') userId!: string; }
 
 export class CreateAccountDto {
@@ -198,7 +206,7 @@ export class CreatePurchaseOrderDto {
 
 export class CreateProcurementOrderDto {
   @IsOptional() @IsString() @MaxLength(100) clientRequestId?: string;
-  @IsUUID('4') organizationId!: string;
+  @IsOptional() @IsUUID('4') organizationId?: string;
   @IsUUID('4') customerId!: string;
   @IsUUID('4') supplierId!: string;
   @IsOptional() @IsUUID('4', { message: '伙伴CNY账户ID格式不正确' }) supplierAccountId?: string;

@@ -5,7 +5,7 @@
  *   pm2 start ecosystem.config.js           # 启动全部
  *   pm2 start ecosystem.config.js --only agent-backend   # 只启动后端
  *
- * 端口配置（可选，默认 3001/3003）：
+ * 端口配置（可选，默认 3001/3004）：
  *   BACKEND_PORT=3001 FRONTEND_PORT=3003 pm2 start ecosystem.config.js
  *
  * ⚠️ 重要：修改本文件后，必须 delete 后重新 start，restart 不会重新读取配置：
@@ -19,7 +19,7 @@ const projectRoot = __dirname;
 const logDirectory = process.env.PM2_LOG_DIR || '/www/wwwlogs/pm2';
 
 const backendPort = process.env.BACKEND_PORT || 3001;
-const frontendPort = process.env.FRONTEND_PORT || 3003; // 默认避开 3000/3002，减少与其他项目冲突
+const frontendPort = process.env.FRONTEND_PORT || 3004; // 与 Nginx 反代端口保持一致
 
 module.exports = {
   apps: [

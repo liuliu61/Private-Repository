@@ -5,7 +5,7 @@ import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
 import {
   Card, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select,
-  message, Descriptions, Tabs, Statistic, Row, Col
+  message, Descriptions, Tabs, Statistic, Row, Col, Tooltip
 } from 'antd';
 import { PlusOutlined, ReloadOutlined, EyeOutlined, WalletOutlined, DownloadOutlined } from '@ant-design/icons';
 import { exportCsv } from '../utils/export';
@@ -312,7 +312,11 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
               options={customers.map(c => ({ value: c.id, label: `${c.name} (${c.customerCode})` }))}
             />
             <Button icon={<ReloadOutlined />} onClick={fetchData}>刷新</Button>
-            <Button type="primary" icon={<PlusOutlined />} disabled={!selectedCustomer} onClick={() => { form.resetFields(); setCreateModalOpen(true); }}>新增推广账户</Button>
+            <Tooltip title={selectedCustomer ? '' : '请先在上方选择客户'}>
+              <span>
+                <Button type="primary" icon={<PlusOutlined />} disabled={!selectedCustomer} onClick={() => { form.resetFields(); setCreateModalOpen(true); }}>新增推广账户</Button>
+              </span>
+            </Tooltip>
           </Space>
         }
       >
@@ -339,7 +343,6 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
                 { key: 'statusLabel', title: '状态' },
                 { key: 'createdAt', title: '创建时间' },
               ], filtered.map((r) => ({ ...r, labelLabel: labelMeta[r.label as keyof typeof labelMeta]?.label || '团购', statusLabel: statusMeta[r.status as keyof typeof statusMeta]?.label || r.status, customerName: customers.find(c => c.id === r.customerId)?.name || '-', portName: r.channelId ? (channels.find(c => c.id === r.channelId)?.name || r.channelName || '-') : (r.channelName || '-') })))}>导出</Button>
-              <Button type="primary" icon={<PlusOutlined />} disabled={!selectedCustomer} onClick={() => { form.resetFields(); setCreateModalOpen(true); }}>新增推广账户</Button>
               <Button disabled={selectedRowKeys.length === 0} onClick={() => { batchForm.resetFields(); setBatchModalOpen(true); }}>
                 批量编辑{selectedRowKeys.length > 0 ? `（已选 ${selectedRowKeys.length}）` : ''}
               </Button>

@@ -1,8 +1,10 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { UserManagementService } from './user.service';
 import { CreateUserDto, UpdateUserDto, ResetPasswordDto, AssignRolesDto } from './user.dto';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller('users')
+@UseGuards(JwtAuthGuard)
 export class UserManagementController {
   constructor(private readonly userService: UserManagementService) {}
 

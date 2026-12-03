@@ -19,6 +19,7 @@ import { PortalModule } from './portal/portal.module';
 import { AppController } from './app.controller';
 import { AccessScopeService } from './common/access-scope.service';
 import { OrganizationContextInterceptor } from './common/organization-context.interceptor';
+import { OperationLogInterceptor } from './common/operation-log.interceptor';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, CommonModule, AuthModule, CashflowModule, RebateModule, BusinessModule, PaymentPostingModule, ServiceOrderModule, ConsumptionModule, TableConfigModule, ChannelModule, SystemModule, BusinessExtModule, NotificationModule, PortalModule],
@@ -26,6 +27,7 @@ import { OrganizationContextInterceptor } from './common/organization-context.in
   providers: [
     AccessScopeService,
     { provide: APP_INTERCEPTOR, useClass: OrganizationContextInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: OperationLogInterceptor },
   ],
 })
 export class AppModule {}

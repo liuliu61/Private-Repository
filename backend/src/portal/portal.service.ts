@@ -364,6 +364,131 @@ export class PortalService {
     return this.rechargeRequestView(row);
   }
 
+  /**
+   * 管理台确认充值：与代理端确认一致，真实扣减客户钱包并增加推广账户余额。
+   * 主组织场景没有代理商钱包，因此不记代理商欠款。
+   */
+  async adminConfirmRecharge(adminPayload: any, requestId: string, dto: any) {
+    const req = await this.prisma.rechargeRequest.findUnique({
+      where: { id: requestId },
+      include: { promotionAccount: true, customer: { select: { id: true, name: true } } },
+    });
+    if (!req) throw new NotFoundException('充值申请不存在');
+    if (req.status !== RechargeRequestStatus.PENDING) throw new BadRequestException('该申请已处理，不能重复确认');
+    const amount = toMoney(req.amount, '充值金额');
+    const account = req.promotionAccount;
+    if (!account || account.status !== AccountStatus.ACTIVE) throw new BadRequestException('推广账户不存在或已停用');
+    if (account.customerId !== req.customerId) throw new BadRequestException('推广账户不属于该客户');
+
+    const wallet = await this.prisma.customerWallet.findFirst({
+      where: { customerId: req.customerId, status: AccountStatus.ACTIVE },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!wallet) throw new BadRequestException('客户未开通钱包，无法充值');
+
+    const operatorId = await this.getSystemOperatorId();
+    const transactionNo = this.generateNo('PA');
+    const customerRebate = dto.customerRebate !== undefined && dto.customerRebate !== null && dto.customerRebate !== ''
+      ? new Prisma.Decimal(Number(dto.customerRebate)) : undefined;
+    const costRebate = dto.costRebate !== undefined && dto.costRebate !== null && dto.costRebate !== ''
+      ? new Prisma.Decimal(Number(dto.costRebate)) : undefined;
+    const remitAmount = dto.remitAmount ? new Prisma.Decimal(Number(dto.remitAmount)) : undefined;
+    const fundType = req.fundType || 'PRIVATE';
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw(Prisma.sql`SELECT id FROM promotion_accounts WHERE id = ${account.id} FOR UPDATE`);
+      if (!locked || (locked as any[]).length === 0) throw new NotFoundException('推广账户不存在');
+      const current = await tx.promotionAccount.findUnique({ where: { id: account.id } });
+      const balanceBefore = current!.currentBalance;
+      const balanceAfter = balanceBefore.add(amount);
+
+      const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${wallet.id} FOR UPDATE`);
+      if (!walletLocked || (walletLocked as any[]).length === 0) throw new NotFoundException('客户钱包不存在');
+      const walletCurrent: any = await tx.customerWallet.findUnique({ where: { id: wallet.id } });
+      const rebateForDeduction = customerRebate
+        ? customerRebate
+        : (fundType === 'PUBLIC' ? (account.customerRebatePublic ?? new Prisma.Decimal(0)) : (account.customerRebatePrivate ?? new Prisma.Decimal(0)));
+      const walletDeduction = remitAmount ?? amount.div(new Prisma.Decimal(1).plus(rebateForDeduction.div(100)));
+      const fundBefore = fundType === 'PUBLIC'
+        ? new Prisma.Decimal(walletCurrent.cashBalancePublic ?? 0)
+        : new Prisma.Decimal(walletCurrent.cashBalancePrivate ?? 0);
+      if (fundBefore.lt(walletDeduction)) {
+        throw new BadRequestException(`客户${fundType === 'PUBLIC' ? '对公' : '对私'}资金余额不足，当前余额：${moneyToString(fundBefore)}`);
+      }
+      const walletBalanceBefore = new Prisma.Decimal(walletCurrent.cashBalance);
+      const walletBalanceAfter = walletBalanceBefore.sub(walletDeduction);
+      const fundBalanceAfter = fundBefore.sub(walletDeduction);
+
+      await tx.customerWalletTransaction.create({
+        data: {
+          transactionNo: this.generateNo('WT'),
+          walletId: wallet.id,
+          unit: wallet.unit,
+          businessType: CustomerWalletTransactionType.PROMOTION_ACCOUNT_CREDIT,
+          businessNo: transactionNo,
+          changeAmount: walletDeduction.negated(),
+          balanceBefore: walletBalanceBefore,
+          balanceAfter: walletBalanceAfter,
+          fundType,
+          operatorId,
+          remark: `推广账户充值扣款（${fundType === 'PUBLIC' ? '对公' : '对私'}）：${account.accountName}（管理台确认）`,
+        },
+      });
+      if (fundType === 'PUBLIC') {
+        await tx.$executeRaw(Prisma.sql`UPDATE customer_wallets SET cash_balance = ${walletBalanceAfter}, cash_balance_public = ${fundBalanceAfter} WHERE id = ${wallet.id}`);
+      } else {
+        await tx.$executeRaw(Prisma.sql`UPDATE customer_wallets SET cash_balance = ${walletBalanceAfter}, cash_balance_private = ${fundBalanceAfter} WHERE id = ${wallet.id}`);
+      }
+
+      await tx.promotionTransaction.create({
+        data: {
+          transactionNo,
+          promotionAccountId: account.id,
+          unit: account.unit,
+          businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT,
+          businessNo: transactionNo,
+          changeAmount: amount,
+          balanceBefore,
+          balanceAfter,
+          operatorId,
+          remark: dto.remark || `充值申请确认：${req.requestNo}`,
+          customerRebate,
+          costRebate,
+          remitAmount,
+        },
+      });
+      await tx.promotionAccount.update({ where: { id: account.id }, data: { currentBalance: balanceAfter } });
+
+      await tx.rechargeRequest.update({
+        where: { id: requestId },
+        data: {
+          status: RechargeRequestStatus.CONFIRMED,
+          confirmedAt: new Date(),
+          portId: dto.portId || null,
+          customerRebate,
+          costRebate,
+          remitAmount,
+        },
+      });
+      return { transactionNo, balanceAfter, walletBalanceAfter, requestNo: req.requestNo, walletDeduction };
+    });
+
+    await this.logOperation(
+      adminPayload?.displayName || adminPayload?.username || '管理员',
+      OperationLogType.CONFIRM_RECHARGE,
+      '充值申请',
+      result.requestNo,
+      `管理台确认充值：${account.accountName} ¥${moneyToString(amount)}，客户扣现金 ¥${moneyToString(result.walletDeduction)}（${fundType === 'PUBLIC' ? '对公' : '对私'}）`,
+    );
+    return {
+      success: true,
+      requestNo: result.requestNo,
+      transactionNo: result.transactionNo,
+      balanceAfter: moneyToString(result.balanceAfter),
+      walletBalanceAfter: moneyToString(result.walletBalanceAfter),
+    };
+  }
+
   async adminListRechargeRequests(query: any) {
     const page = Number(query.page) || 1;
     const pageSize = Number(query.pageSize) || 15;
@@ -1205,7 +1330,7 @@ export class PortalService {
         include: {
           customer: { select: { id: true, name: true } },
           customerUser: { select: { displayName: true, username: true } },
-          promotionAccount: { select: { id: true, accountName: true, platformAccountId: true } },
+          promotionAccount: { select: { id: true, accountName: true, platformAccountId: true, currentBalance: true } },
           agentUser: { select: { id: true, displayName: true } },
         },
       }),
@@ -1366,6 +1491,112 @@ export class PortalService {
     return { success: true };
   }
 
+  /** 管理台通过推广账户退款（无代理绑定场景） */
+  async adminApproveRefund(adminPayload: any, requestId: string, dto: { amount?: string | number }) {
+    const req = await this.prisma.refundRequest.findUnique({
+      where: { id: requestId },
+      include: { promotionAccount: true, customer: { select: { id: true, name: true } } },
+    });
+    if (!req) throw new NotFoundException('退款申请不存在');
+    if (req.status !== RefundRequestStatus.PENDING) throw new BadRequestException('该退款申请已处理，不能重复操作');
+    const account = req.promotionAccount;
+    if (!account || account.status !== AccountStatus.ACTIVE) throw new BadRequestException('推广账户不存在或已停用');
+    const accountBalance = new Prisma.Decimal(account.currentBalance ?? 0);
+    if (!dto.amount && (!req.amount || Number(req.amount) <= 0)) throw new BadRequestException('请填写实际退款账户币');
+    const amount = dto.amount ? toMoney(String(dto.amount), '实际退款金额') : new Prisma.Decimal(String(req.amount));
+    if (amount.lte(0)) throw new BadRequestException('退款金额必须大于 0');
+    if (amount.gt(accountBalance)) throw new BadRequestException(`退款金额不能超过账户余额（当前余额：${moneyToString(accountBalance)}）`);
+    const fundType = req.fundType || 'PRIVATE';
+    const rebateRate = fundType === 'PUBLIC'
+      ? (account.customerRebatePublic ?? new Prisma.Decimal(0))
+      : (account.customerRebatePrivate ?? new Prisma.Decimal(0));
+    const cashAmount = amount.div(new Prisma.Decimal(1).plus(rebateRate.div(100)));
+    const wallet = await this.prisma.customerWallet.findFirst({
+      where: { customerId: req.customerId, status: AccountStatus.ACTIVE },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!wallet) throw new BadRequestException('客户未开通钱包，无法退款');
+    const operatorId = await this.getSystemOperatorId();
+    const transactionNo = this.generateNo('PA');
+
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw(Prisma.sql`SELECT id FROM promotion_accounts WHERE id = ${account.id} FOR UPDATE`);
+      if (!locked || (locked as any[]).length === 0) throw new NotFoundException('推广账户不存在');
+      const current = await tx.promotionAccount.findUnique({ where: { id: account.id } });
+      const balanceBefore = new Prisma.Decimal(current!.currentBalance ?? 0);
+      if (balanceBefore.lt(amount)) throw new BadRequestException(`推广账户余额不足，当前余额：${moneyToString(balanceBefore)}`);
+      const balanceAfter = balanceBefore.sub(amount);
+
+      await tx.promotionTransaction.create({
+        data: {
+          transactionNo,
+          promotionAccountId: account.id,
+          unit: account.unit,
+          businessType: PromotionTransactionBusinessType.REFUND,
+          businessNo: req.requestNo,
+          changeAmount: amount.negated(),
+          balanceBefore,
+          balanceAfter,
+          operatorId,
+          remark: `退款申请通过：${req.requestNo}`,
+          remitAmount: cashAmount,
+        },
+      });
+      await tx.promotionAccount.update({ where: { id: account.id }, data: { currentBalance: balanceAfter } });
+
+      const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${wallet.id} FOR UPDATE`);
+      if (!walletLocked || (walletLocked as any[]).length === 0) throw new NotFoundException('客户钱包不存在');
+      const walletCurrent: any = await tx.customerWallet.findUnique({ where: { id: wallet.id } });
+      const cashBefore = new Prisma.Decimal(walletCurrent.cashBalance ?? 0);
+      const cashAfter = cashBefore.plus(cashAmount);
+      const fundBefore = fundType === 'PUBLIC'
+        ? new Prisma.Decimal(walletCurrent.cashBalancePublic ?? 0)
+        : new Prisma.Decimal(walletCurrent.cashBalancePrivate ?? 0);
+      const fundAfter = fundBefore.plus(cashAmount);
+      await tx.customerWalletTransaction.create({
+        data: {
+          transactionNo: this.generateNo('WT'),
+          walletId: wallet.id,
+          unit: wallet.unit,
+          businessType: CustomerWalletTransactionType.PROMOTION_ACCOUNT_REFUND,
+          businessNo: transactionNo,
+          changeAmount: cashAmount,
+          balanceBefore: cashBefore,
+          balanceAfter: cashAfter,
+          fundType,
+          operatorId,
+          remark: `推广账户退款退回现金（${fundType === 'PUBLIC' ? '对公' : '对私'}）：${account.accountName}，退款单 ${req.requestNo}`,
+        },
+      });
+      if (fundType === 'PUBLIC') {
+        await tx.$executeRaw(Prisma.sql`UPDATE customer_wallets SET cash_balance = ${cashAfter}, cash_balance_public = ${fundAfter} WHERE id = ${wallet.id}`);
+      } else {
+        await tx.$executeRaw(Prisma.sql`UPDATE customer_wallets SET cash_balance = ${cashAfter}, cash_balance_private = ${fundAfter} WHERE id = ${wallet.id}`);
+      }
+
+      await tx.refundRequest.update({
+        where: { id: requestId },
+        data: { status: RefundRequestStatus.CONFIRMED, confirmedAt: new Date(), cashAmount },
+      });
+    });
+
+    await this.logOperation(adminPayload?.displayName || adminPayload?.username || '管理员', OperationLogType.APPROVE_REFUND, '退款申请', req.requestNo, `管理台通过退款：${account.accountName} ¥${moneyToString(amount)}，退现金 ¥${moneyToString(cashAmount)}（${fundType === 'PUBLIC' ? '对公' : '对私'}）`);
+    return { success: true, requestNo: req.requestNo, cashAmount: moneyToString(cashAmount) };
+  }
+
+  /** 管理台驳回推广账户退款 */
+  async adminRejectRefund(adminPayload: any, requestId: string, dto: { reason?: string }) {
+    const req = await this.prisma.refundRequest.findUnique({ where: { id: requestId }, include: { promotionAccount: { select: { id: true, accountName: true } } } });
+    if (!req) throw new NotFoundException('退款申请不存在');
+    if (req.status !== RefundRequestStatus.PENDING) throw new BadRequestException('该退款申请已处理，不能重复操作');
+    await this.prisma.refundRequest.update({
+      where: { id: requestId },
+      data: { status: RefundRequestStatus.REJECTED, rejectReason: dto.reason?.trim() || null },
+    });
+    await this.logOperation(adminPayload?.displayName || adminPayload?.username || '管理员', OperationLogType.REJECT_REFUND, '退款申请', req.requestNo, `管理台驳回退款：${req.promotionAccount?.accountName || ''}（${dto.reason?.trim() || '无理由'}）`);
+    return { success: true };
+  }
+
   // ==================== 管理端：端口钱包 / 代理商钱包 / 日志 ====================
 
   /** 端口钱包统计：端口汇总 + 推广账户明细 */
@@ -1483,7 +1714,7 @@ export class PortalService {
         include: {
           customer: { select: { id: true, name: true } },
           customerUser: { select: { displayName: true, username: true } },
-          promotionAccount: { select: { id: true, accountName: true, platformAccountId: true } },
+          promotionAccount: { select: { id: true, accountName: true, platformAccountId: true, currentBalance: true } },
           agentUser: { select: { id: true, displayName: true } },
         },
       }),

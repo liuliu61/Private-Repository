@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 import { CreateReceiveRefundDto, ApproveReceiveRefundDto } from './business-ext.dto';
 import { generateBusinessNo } from '../common/utils/business-no';
 
@@ -89,40 +90,71 @@ export class ReceiveRefundService {
     if (refund.status !== 'APPROVED') throw new BadRequestException('只有已审批状态可以执行');
 
     return this.prisma.$transaction(async (tx) => {
-      // 更新收款单退款金额
+      const record = await tx.receiveRecord.findUnique({ where: { id: refund.receiveRecordId } });
+      if (!record) throw new NotFoundException('收款单不存在');
+      const amount = new Prisma.Decimal(refund.amount);
+
+      // 按原收款单对公/对私构成拆分退款，避免分类余额错位
+      const publicAgg = await tx.receiveRecordDetail.aggregate({
+        where: { receiveRecordId: refund.receiveRecordId, type: 'PUBLIC' },
+        _sum: { amount: true },
+      });
+      const publicBase = new Prisma.Decimal(publicAgg._sum.amount ?? 0);
+      const totalBase = Number(record.walletCreditAmount) > 0 ? new Prisma.Decimal(record.walletCreditAmount) : new Prisma.Decimal(record.postedAmount);
+      const publicRefundRaw = totalBase.gt(0)
+        ? amount.mul(publicBase).div(totalBase).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+        : new Prisma.Decimal(0);
+      const publicRefund = Prisma.Decimal.min(publicRefundRaw, amount);
+      const privateRefund = amount.sub(publicRefund);
+
+      // 未开票额度只冲减对公部分，且不低于 0
+      const unBilling = new Prisma.Decimal(record.unBillingAmount ?? 0);
+      const unBillingCut = Prisma.Decimal.min(publicRefund, unBilling);
+
       await tx.receiveRecord.update({
         where: { id: refund.receiveRecordId },
         data: {
-          refundedAmount: { increment: refund.amount },
-          invoiceEligibleAmount: { decrement: refund.amount },
-          unBillingAmount: { decrement: refund.amount },
+          refundedAmount: { increment: amount },
+          unBillingAmount: { decrement: unBillingCut },
         },
       });
 
-      // 如果需要扣减客户钱包
       if (refund.deductWallet) {
         const wallet = await tx.customerWallet.findFirst({
           where: { customerId: refund.customerId, walletType: 'FINANCE_V' },
         });
-        if (wallet) {
-          const newBalance = Number(wallet.cashBalance) - Number(refund.amount);
-          await tx.customerWallet.update({
-            where: { id: wallet.id },
-            data: { cashBalance: newBalance },
-          });
+        if (!wallet) throw new BadRequestException('客户未配置财务V钱包');
+        let running = new Prisma.Decimal(wallet.cashBalance);
+        let publicBalance = new Prisma.Decimal(wallet.cashBalancePublic ?? 0);
+        let privateBalance = new Prisma.Decimal(wallet.cashBalancePrivate ?? 0);
+        const parts: Array<{ fundType: 'PUBLIC' | 'PRIVATE'; amount: Prisma.Decimal }> = [];
+        if (publicRefund.gt(0)) parts.push({ fundType: 'PUBLIC', amount: publicRefund.negated() });
+        if (privateRefund.gt(0)) parts.push({ fundType: 'PRIVATE', amount: privateRefund.negated() });
+        for (const part of parts) {
+          const before = running;
+          const after = before.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
           await tx.customerWalletTransaction.create({
             data: {
-              walletId: wallet.id,
               transactionNo: generateBusinessNo('LS'),
+              walletId: wallet.id,
               businessType: 'RECEIVE_REFUND',
-              changeAmount: -Number(refund.amount),
-              balanceBefore: Number(wallet.cashBalance),
-              balanceAfter: newBalance,
+              businessNo: refund.refundNo,
+              changeAmount: part.amount,
+              balanceBefore: before,
+              balanceAfter: after,
+              fundType: part.fundType,
               operatorId: userId,
               remark: `收款单退款 ${refund.refundNo}`,
             },
           });
+          running = after;
+          if (part.fundType === 'PUBLIC') publicBalance = publicBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+          else privateBalance = privateBalance.add(part.amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
         }
+        await tx.customerWallet.update({
+          where: { id: wallet.id },
+          data: { cashBalance: running, cashBalancePublic: publicBalance, cashBalancePrivate: privateBalance },
+        });
       }
 
       return tx.receiveRefund.update({

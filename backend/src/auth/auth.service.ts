@@ -18,6 +18,16 @@ export class AuthService {
     const roles = user.userRoles.map((item) => item.role.code);
     const permissions = user.userRoles.flatMap((item) => item.role.permissions.map((item) => item.permission.code));
     const accessToken = await this.jwt.signAsync({ sub: user.id, username: user.username, roles, permissions, departmentId: user.departmentId });
+    // 管理端登录也进入审计日志（失败不影响登录）
+    void this.prisma.operationLog.create({
+      data: {
+        operatorId: user.id,
+        operatorName: user.username,
+        actionType: 'LOGIN',
+        targetType: 'AUTH',
+        detail: '管理端登录',
+      },
+    }).catch(() => undefined);
     return { accessToken, user: { id: user.id, username: user.username, displayName: user.displayName, roles, permissions, departmentId: user.departmentId, departmentName: user.department?.name || null } };
   }
 

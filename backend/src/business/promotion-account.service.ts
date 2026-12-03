@@ -142,16 +142,23 @@ export class PromotionAccountService {
         if (walletCurrent!.cashBalance.lt(amount)) throw new BadRequestException(`客户钱包余额不足，当前余额：${moneyToString(walletCurrent!.cashBalance)}`);
         const walletBalanceBefore = walletCurrent!.cashBalance;
         walletBalanceAfter = walletBalanceBefore.sub(amount);
+        const fundType = dto.paymentNature === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
         // 创建客户钱包交易记录（扣款）
         const walletTxNo = 'WT' + Date.now() + randomUUID().slice(0, 6).toUpperCase();
         await tx.customerWalletTransaction.create({ data: {
           transactionNo: walletTxNo, walletId: dto.customerWalletId, unit: wallet.unit,
           businessType: 'PROMOTION_ACCOUNT_CREDIT' as any, businessNo: transactionNo,
           changeAmount: amount.negated(), balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
-          operatorId: context.sub, remark: `推广账户充值扣款：${account.accountName}`,
+          fundType, operatorId: context.sub, remark: `推广账户充值扣款：${account.accountName}`,
         }});
-        // 更新客户钱包余额
-        await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: { cashBalance: walletBalanceAfter } });
+        // 更新客户钱包余额，同时同步对公/对私分类余额
+        const walletUpdate: any = { cashBalance: walletBalanceAfter };
+        if (fundType === 'PUBLIC') {
+          walletUpdate.cashBalancePublic = toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        } else {
+          walletUpdate.cashBalancePrivate = toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        }
+        await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: walletUpdate });
       }
 
       const txn = await tx.promotionTransaction.create({ data: {
@@ -207,14 +214,25 @@ export class PromotionAccountService {
       const walletBalanceAfter = walletBalanceBefore.add(amount);
       // 创建客户钱包交易记录（加款）
       const walletTxNo = 'WT' + Date.now() + randomUUID().slice(0, 6).toUpperCase();
+      // 退款按该账户最近一次充值的资金性质原路退回，避免对公钱退进对私
+      const lastCredit = await tx.promotionTransaction.findFirst({ where: { promotionAccountId: id, businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT }, orderBy: { occurredAt: 'desc' }, select: { paymentNature: true } });
+      const refundFundType = lastCredit?.paymentNature === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
       await tx.customerWalletTransaction.create({ data: {
         transactionNo: walletTxNo, walletId: dto.customerWalletId, unit: wallet.unit,
         businessType: 'PROMOTION_ACCOUNT_REFUND' as any, businessNo: transactionNo,
         changeAmount: amount, balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
-        operatorId: context.sub, remark: `推广账户退款加款：${account.accountName}`,
+        fundType: refundFundType, operatorId: context.sub, remark: `推广账户退款加款：${account.accountName}`,
       }});
-      // 更新客户钱包余额
-      await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: { cashBalance: walletBalanceAfter } });
+      // 更新客户钱包余额，同时同步对应分类余额
+      await tx.customerWallet.update({
+        where: { id: dto.customerWalletId },
+        data: {
+          cashBalance: walletBalanceAfter,
+          ...(refundFundType === 'PUBLIC'
+            ? { cashBalancePublic: toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').add(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) }
+            : { cashBalancePrivate: toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').add(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) }),
+        },
+      });
 
       // 创建推广账户交易记录（退款）
       const txn = await tx.promotionTransaction.create({ data: {

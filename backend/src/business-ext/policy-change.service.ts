@@ -70,11 +70,20 @@ export class PolicyChangeRequestService {
     if (request.status !== 'PENDING') throw new BadRequestException('只有待审批状态可以审批');
 
     return this.prisma.$transaction(async (tx) => {
-      const changeData = JSON.parse(request.changeData);
-      await tx.customerRebatePolicy.update({
-        where: { id: request.policyId },
-        data: { ...changeData, updatedAt: new Date() },
-      });
+      let changeData: Record<string, any> = {};
+      try {
+        changeData = JSON.parse(request.changeData || '{}');
+      } catch {
+        throw new BadRequestException('变更内容格式不正确');
+      }
+      const allowed = ['name', 'status', 'remark'];
+      const data: Record<string, any> = {};
+      for (const key of allowed) {
+        if (changeData[key] !== undefined) data[key] = changeData[key];
+      }
+      if (!Object.keys(data).length) throw new BadRequestException('变更内容中没有可更新的字段');
+      data.updatedAt = new Date();
+      await tx.customerRebatePolicy.update({ where: { id: request.policyId }, data });
       return tx.customerRebatePolicyChangeRequest.update({
         where: { id },
         data: {

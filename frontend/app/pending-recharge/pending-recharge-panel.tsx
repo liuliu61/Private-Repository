@@ -84,10 +84,24 @@ export default function PendingRechargePanel({ token, customers, onError }: {
   const handleSave = async (values: any) => {
     if (!editRow) return;
     try {
-      await apiRequest(`/portal/admin/recharge-requests/${editRow.id}/update`, token, {
-        method: 'POST', body: JSON.stringify(values),
-      });
-      message.success('充值申请已更新');
+      if (values.status === 'CONFIRMED' && editRow.status === 'PENDING') {
+        // 确认即入账：扣减客户钱包并增加推广账户余额
+        await apiRequest(`/portal/admin/recharge-requests/${editRow.id}/confirm`, token, {
+          method: 'POST',
+          body: JSON.stringify({
+            portId: values.portId,
+            customerRebate: values.customerRebate,
+            costRebate: values.costRebate,
+            remark: values.remark,
+          }),
+        });
+        message.success('已确认充值：客户钱包已扣款，推广账户余额已增加');
+      } else {
+        await apiRequest(`/portal/admin/recharge-requests/${editRow.id}/update`, token, {
+          method: 'POST', body: JSON.stringify(values),
+        });
+        message.success('充值申请已更新');
+      }
       setEditOpen(false); load();
     } catch (e: any) { onError(e.message || '保存失败'); }
   };
@@ -143,7 +157,7 @@ export default function PendingRechargePanel({ token, customers, onError }: {
               <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="选填" />
             </Form.Item>
           </Space>
-          <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]}>
+          <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]} extra="选择“已确认”将立即扣减客户钱包并增加推广账户余额">
             <Select options={Object.entries(STATUS_META).map(([k, v]) => ({ value: k, label: v.label }))} />
           </Form.Item>
           <Form.Item name="remark" label="备注">

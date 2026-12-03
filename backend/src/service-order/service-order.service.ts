@@ -61,7 +61,7 @@ export class ServiceOrderService {
     const totalReceivable = dto.totalReceivableAmount ?? (dto.receiveItems?.reduce((sum, item) => sum + (item.amount || 0), 0) || 0);
     const credit = dto.creditAmount ?? (dto.purchaseItems?.reduce((sum, item) => sum + (item.transferAmount || 0), 0) || 0);
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const order = await tx.serviceOrder.create({
         data: {
           orderNo,
@@ -120,8 +120,9 @@ export class ServiceOrderService {
         },
       });
 
-      return this.getById(order.id, context);
+      return order;
     });
+    return this.getById(created.id, context);
   }
 
   async update(id: string, dto: UpdateServiceOrderDto, context: AccessContext) {

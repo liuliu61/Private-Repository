@@ -25,9 +25,15 @@ export default function SystemManagementPage() {
   ];
 
   useEffect(() => {
+    // 部门和角色是用户表单的下拉/勾选项，挂载时先加载，避免"用户管理"里角色区空白
+    loadDepartments();
+    loadRoles();
+  }, []);
+
+  useEffect(() => {
     if (activeTab === 'departments') loadDepartments();
     if (activeTab === 'roles') loadRoles();
-    if (activeTab === 'users') loadUsers();
+    if (activeTab === 'users') { loadUsers(); loadRoles(); }
   }, [activeTab]);
 
   const loadDepartments = async () => {
@@ -90,10 +96,18 @@ export default function SystemManagementPage() {
 
   const saveUser = async (data: any) => {
     try {
+      const payload = { ...data };
+      // 可选字段留空时不要提交空串，否则后端会按格式校验直接 400
+      if (typeof payload.email === 'string' && payload.email.trim() === '') delete payload.email;
+      if (typeof payload.phone === 'string' && payload.phone.trim() === '') delete payload.phone;
+      if (!payload.departmentId) delete payload.departmentId;
+      delete payload.userRoles;
+      delete payload.department;
       if (editingUser) {
-        await apiRequest(`/users/${editingUser.id}`, getToken(), { method: 'PUT', body: JSON.stringify(data) });
+        delete payload.password;
+        await apiRequest(`/users/${editingUser.id}`, getToken(), { method: 'PUT', body: JSON.stringify(payload) });
       } else {
-        await apiRequest('/users', getToken(), { method: 'POST', body: JSON.stringify(data) });
+        await apiRequest('/users', getToken(), { method: 'POST', body: JSON.stringify(payload) });
       }
       setShowUserModal(false);
       loadUsers();
@@ -407,9 +421,24 @@ function RoleForm({ initial, onSubmit, onCancel }: any) {
 }
 
 function UserForm({ initial, departments, roles, onSubmit, onCancel }: any) {
-  const [form, setForm] = useState({ username: '', password: '', displayName: '', phone: '', email: '', departmentId: '', roleIds: [] as string[], status: 'ACTIVE', ...initial });
+  // 编辑时回填已有角色，否则一保存就会把用户角色清空
+  const initialRoleIds: string[] = initial?.userRoles?.map((ur: any) => ur.role?.id).filter(Boolean) || [];
+  const [form, setForm] = useState({ username: '', password: '', displayName: '', phone: '', email: '', departmentId: '', status: 'ACTIVE', ...initial, roleIds: initialRoleIds });
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({ ...form, departmentId: form.departmentId || undefined });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <form onSubmit={(e) => { e.preventDefault(); const deptId = form.departmentId || undefined; onSubmit({ ...form, departmentId: deptId }); }}>
+    <form onSubmit={handleSubmit}>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">用户名 *</label>
@@ -428,6 +457,16 @@ function UserForm({ initial, departments, roles, onSubmit, onCancel }: any) {
         <div>
           <label className="block text-sm font-medium mb-1">手机号</label>
           <input className="w-full border rounded-lg px-3 py-2" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium mb-1">邮箱</label>
+          <input
+            type="email"
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="选填，如 name@example.com"
+            value={form.email || ''}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">部门</label>

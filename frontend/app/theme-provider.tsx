@@ -3,7 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ConfigProvider, App as AntdApp, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import { apiRequest, getToken } from './utils/api';
+
+// DatePicker 的月份/星期文案来自 dayjs，必须显式设置中文
+dayjs.locale('zh-cn');
 
 /** 四种显示模式，配色取自 liKeYun Liquid Glass UI */
 export type ThemeKey = 'grid' | 'aurora' | 'prism' | 'light' | 'auto';

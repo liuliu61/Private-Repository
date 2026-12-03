@@ -78,8 +78,10 @@ export default function CustomerContractsPage() {
         loadContracts();
       } else {
         const created = await apiRequest('/customer-contracts', getToken(), { method: 'POST', body: JSON.stringify(data) });
-        message.success('合同创建成功，可继续上传附件');
-        setEditing(created);
+        message.success('合同创建成功');
+        // 保存后关闭弹窗，避免原地变成"编辑合同"让人误以为没保存
+        setShowModal(false);
+        setEditing(null);
         loadContracts();
       }
     } catch (e: any) { message.error(e.message || '保存失败'); }
@@ -271,7 +273,7 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
 
   const renderDate = (key: 'signDate' | 'effectiveDate' | 'expiryDate', label: string) => (
     <div>
-      <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>{label}</label>
+      <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>{label} *</label>
       <DatePicker
         style={{ width: '100%' }}
         format="YYYY年MM月DD日"
@@ -283,8 +285,21 @@ function ContractForm({ initial, customers, onSubmit, onClose }: any) {
     </div>
   );
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const missing: string[] = [];
+    if (!form.signDate) missing.push('签约日期');
+    if (!form.effectiveDate) missing.push('生效日期');
+    if (!form.expiryDate) missing.push('到期日期');
+    if (missing.length > 0) {
+      message.error(`请先填写：${missing.join('、')}`);
+      return;
+    }
+    onSubmit(form);
+  };
+
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
+    <form onSubmit={handleSubmit}>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <label className="block text-sm font-medium mb-1.5" style={{ color: '#b7c2d6' }}>客户 *</label>
