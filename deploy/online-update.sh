@@ -60,7 +60,7 @@ else
   ')
   DB_HOST="${DB_PARTS[0]}"; DB_PORT="${DB_PARTS[1]}"; DB_USER="${DB_PARTS[2]}"; DB_PASS="${DB_PARTS[3]}"; DB_NAME="${DB_PARTS[4]}"
   [ -n "${DB_NAME:-}" ] || die "无法从 backend/.env 解析 DATABASE_URL"
-  mkdir -p "$BACKUP_DIR"
+  mkdir -p "$BACKUP_DIR" || die "无法创建备份目录 $BACKUP_DIR，可用 BACKUP_DIR=/可写路径 重试"
   BACKUP_FILE="$BACKUP_DIR/before-$(date +%Y%m%d-%H%M%S).sql"
   MYSQL_PWD="$DB_PASS" mysqldump -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" \
     --single-transaction --no-tablespaces --skip-lock-tables "$DB_NAME" > "$BACKUP_FILE" \
