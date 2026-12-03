@@ -20,6 +20,7 @@ APP_DIR="${APP_DIR:-/www/wwwroot/agent-finance}"
 BRANCH="${BRANCH:-feature/public-private-invoice-flow}"
 BACKUP_DIR="${BACKUP_DIR:-/www/backup/agent-finance}"
 SKIP_BACKUP="${SKIP_BACKUP:-0}"
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
 
 c_info=$'\033[36m'; c_ok=$'\033[32m'; c_err=$'\033[31m'; c_off=$'\033[0m'
 step() { printf '\n%s==> %s%s\n' "$c_info" "$*" "$c_off"; }
@@ -68,9 +69,22 @@ else
 fi
 
 step "3/7 安装依赖"
-(cd backend && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund)) || die "后端依赖安装失败"
+# npm ci 严格按 lock 安装；若镜像挂掉或 lock 里的下载地址失效，自动退回重解析安装
+install_deps() {
+  local dir="$1" label="$2"
+  (
+    cd "$dir" || exit 1
+    if npm ci --no-audit --no-fund 2>/tmp/af-npm-ci.err; then
+      return 0
+    fi
+    warn "$label 的 npm ci 失败，改用备用源重新解析依赖"
+    sed -n '1,3p' /tmp/af-npm-ci.err | sed 's/^/      /'
+    npm install --no-package-lock --no-audit --no-fund --registry="$NPM_REGISTRY"
+  )
+}
+install_deps backend "后端" || die "后端依赖安装失败"
 ok "后端依赖完成"
-(cd frontend && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund)) || die "前端依赖安装失败"
+install_deps frontend "前端" || die "前端依赖安装失败"
 ok "前端依赖完成"
 
 step "4/7 生成 Prisma Client（必须，否则新字段不生效）"
