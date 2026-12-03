@@ -6,7 +6,7 @@
 #   1. 复制本文件到宝塔 Nginx 配置目录：
 #      cp deploy/nginx.conf.example /www/server/panel/vhost/nginx/你的域名.conf
 #
-#   2. 编辑文件，把所有 qd.yqjxa.cn 替换成你的域名
+#   2. 编辑文件，把所有 your-domain.com 替换成你的域名
 #      （共 4 处：server_name × 2、ssl_certificate × 2、日志 × 2）
 #
 #   3. 确认 SSL 证书已申请（宝塔 → 网站 → SSL → Let's Encrypt）
@@ -27,18 +27,18 @@
 # HTTP 80 —— 强制跳转到 HTTPS
 server {
     listen 80;
-    server_name qd.yqjxa.cn;
+    server_name your-domain.com;
     return 301 https://$host$request_uri;
 }
 
 # HTTPS 443 —— 反向代理到前端和后端
 server {
     listen 443 ssl http2;
-    server_name qd.yqjxa.cn;
+    server_name your-domain.com;
 
     # SSL 证书（宝塔申请 Let's Encrypt 后的默认路径）
-    ssl_certificate     /www/server/panel/vhost/ssl/qd.yqjxa.cn/fullchain.pem;
-    ssl_certificate_key /www/server/panel/vhost/ssl/qd.yqjxa.cn/privkey.pem;
+    ssl_certificate     /www/server/panel/vhost/ssl/your-domain.com/fullchain.pem;
+    ssl_certificate_key /www/server/panel/vhost/ssl/your-domain.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
 
@@ -66,6 +66,6 @@ server {
         proxy_read_timeout 300s;
     }
 
-    access_log /www/wwwlogs/qd.yqjxa.cn.log;
-    error_log  /www/wwwlogs/qd.yqjxa.cn.error.log;
+    access_log /www/wwwlogs/your-domain.com.log;
+    error_log  /www/wwwlogs/your-domain.com.error.log;
 }
