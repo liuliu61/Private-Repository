@@ -105,6 +105,12 @@ ok "后端构建完成"
 ok "前端构建完成"
 
 step "7/7 重启服务并检查"
+# 宝塔环境日志目录默认 /www/wwwlogs/pm2；不可写时自动退到项目内，避免启动失败
+PM2_LOG_DIR="${PM2_LOG_DIR:-/www/wwwlogs/pm2}"
+mkdir -p "$PM2_LOG_DIR" 2>/dev/null || PM2_LOG_DIR="$APP_DIR/logs/pm2"
+mkdir -p "$PM2_LOG_DIR"
+export PM2_LOG_DIR
+
 if pm2 describe agent-backend >/dev/null 2>&1; then
   pm2 reload ecosystem.config.js --update-env
 else
