@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
-import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography, Tabs } from 'antd';
+import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 
 
 type Customer = { id: string; name: string; customerCode: string };
@@ -18,7 +18,7 @@ type Policy = {
   status: string; policyStatus: string; createdAt: string; createdBy: string | null; remark: string | null;
 };
 
-function formatType(type: Policy['rebateType']) { return type === 'FIXED_ADD' ? '固定返点' : '私反客户政策'; }
+function formatType(type: Policy['rebateType']) { return type === 'FIXED_ADD' ? '对公返点' : '私返客户政策'; }
 function formatMode(mode: Policy['calculationMode']) { return mode === 'CASH_TO_CREDIT' ? '人民币 → 账户币' : '账户币 → 人民币'; }
 function formatTime(value: string | null) { return value ? new Date(value).toLocaleString('zh-CN') : '长期有效'; }
 function formatDimension(dim: Policy['dimension']) {
@@ -26,20 +26,30 @@ function formatDimension(dim: Policy['dimension']) {
   if (dim === 'subject') return <Tag color="blue">主体维度</Tag>;
   return <Tag color="green">客户维度</Tag>;
 }
+function toInputValue(value: string | null | undefined) {
+  if (!value) return '';
+  const d = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function nowInputValue() {
+  return toInputValue(new Date().toISOString());
+}
 
 export default function RebatePolicyPanel({ token, customers: propCustomers, onError }: { token: string; customers: Customer[]; onError: (message: string) => void }) {
   const [customerId, setCustomerId] = useState<string>();
   const [dimension, setDimension] = useState<'customer' | 'subject' | 'account'>('customer');
   const [subjectId, setSubjectId] = useState<string>();
   const [accountId, setAccountId] = useState<string>();
-  const [current, setCurrent] = useState<Policy | null>(null);
   const [history, setHistory] = useState<Policy[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Policy | null>(null);
   const [localCustomers, setLocalCustomers] = useState<Customer[]>(propCustomers);
   const [subjects, setSubjects] = useState<AdSubject[]>([]);
   const [accounts, setAccounts] = useState<AdAccount[]>([]);
   const [form] = Form.useForm();
+  const [editForm] = Form.useForm();
 
   useEffect(() => {
     async function loadCustomers() {
@@ -93,12 +103,6 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
       const params = new URLSearchParams({ page: '1', pageSize: '100', allDimensions: 'true' });
       const rows = await apiRequest<{ items: Policy[] }>(`/customers/${id}/rebate-policies?${params.toString()}`, token);
       setHistory(rows.items);
-      // 当前政策按维度查询
-      const currentParams = new URLSearchParams();
-      if (dimension === 'subject' && subjectId) currentParams.set('subjectId', subjectId);
-      if (dimension === 'account' && subjectId) currentParams.set('subjectId', subjectId);
-      if (dimension === 'account' && accountId) currentParams.set('accountId', accountId);
-      try { const p = await apiRequest<Policy & { empty?: boolean }>(`/customers/${id}/rebate-policy?${currentParams.toString()}`, token); setCurrent(p && !p.empty ? p : null); } catch { setCurrent(null); }
     } catch (error) { onError(error instanceof Error ? error.message : '返点政策查询失败'); }
     finally { setLoading(false); }
   }
@@ -109,26 +113,88 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
   const selectedSubject = useMemo(() => subjects.find((s) => s.id === subjectId), [subjects, subjectId]);
   const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId), [accounts, accountId]);
 
-  async function createPolicy(values: {
-    rebateType: Policy['rebateType']; calculationMode: Policy['calculationMode'];
-    rate: string; effectiveFrom: string; effectiveTo?: string; remark?: string;
+  // 当前维度的有效政策：对公、私返各取一条
+  const currentPolicies = useMemo(() => {
+    const now = Date.now();
+    const inDimension = history.filter((row) => {
+      if (row.status !== 'ACTIVE' || row.policyStatus !== 'ACTIVE') return false;
+      if (dimension === 'customer') return !row.subjectId && !row.accountId;
+      if (dimension === 'subject') return row.subjectId === subjectId && !row.accountId;
+      return row.accountId === accountId;
+    });
+    const pick = (type: Policy['rebateType']) => inDimension
+      .filter((row) => row.rebateType === type)
+      .filter((row) => new Date(row.effectiveFrom).getTime() <= now && (!row.effectiveTo || new Date(row.effectiveTo).getTime() >= now))
+      .sort((a, b) => b.version - a.version)[0];
+    return { FIXED_ADD: pick('FIXED_ADD'), PRIVATE_DIVIDE: pick('PRIVATE_DIVIDE') };
+  }, [history, dimension, subjectId, accountId]);
+
+  function buildDimensionFields() {
+    const body: Record<string, unknown> = {};
+    if (dimension === 'subject' && subjectId) body.subjectId = subjectId;
+    if (dimension === 'account') {
+      if (subjectId) body.subjectId = subjectId;
+      if (accountId) body.accountId = accountId;
+    }
+    return body;
+  }
+
+  async function createPolicies(values: {
+    ratePublic: string; modePublic: Policy['calculationMode'];
+    ratePrivate: string; modePrivate: Policy['calculationMode'];
+    effectiveFrom: string; effectiveTo?: string; remark?: string;
   }) {
     if (!customerId) return;
+    const base = {
+      ...buildDimensionFields(),
+      effectiveFrom: new Date(values.effectiveFrom).toISOString(),
+      effectiveTo: values.effectiveTo ? new Date(values.effectiveTo).toISOString() : undefined,
+      remark: values.remark,
+    };
+    const items: Array<{ rebateType: Policy['rebateType']; rate: string; calculationMode: Policy['calculationMode'] }> = [
+      { rebateType: 'FIXED_ADD', rate: String(values.ratePublic).trim(), calculationMode: values.modePublic },
+      { rebateType: 'PRIVATE_DIVIDE', rate: String(values.ratePrivate).trim(), calculationMode: values.modePrivate },
+    ];
     try {
-      const body: Record<string, unknown> = {
-        ...values,
-        rate: values.rate.trim(),
-        effectiveFrom: new Date(values.effectiveFrom).toISOString(),
-        effectiveTo: values.effectiveTo ? new Date(values.effectiveTo).toISOString() : undefined,
-      };
-      if (dimension === 'subject' && subjectId) body.subjectId = subjectId;
-      if (dimension === 'account') {
-        if (subjectId) body.subjectId = subjectId;
-        if (accountId) body.accountId = accountId;
+      for (const item of items) {
+        await apiRequest(`/customers/${customerId}/rebate-policies`, token, {
+          method: 'POST',
+          body: JSON.stringify({ ...base, ...item }),
+        });
       }
-      await apiRequest(`/customers/${customerId}/rebate-policies`, token, { method: 'POST', body: JSON.stringify(body) });
       setModalOpen(false); form.resetFields(); await refresh();
-    } catch (error) { onError(error instanceof Error ? error.message : '返点政策保存失败'); }
+    } catch (error) {
+      await refresh();
+      onError(error instanceof Error ? `保存失败：${error.message}` : '返点政策保存失败');
+    }
+  }
+
+  function openEdit(row: Policy) {
+    setEditing(row);
+    editForm.setFieldsValue({
+      rate: row.rate,
+      calculationMode: row.calculationMode,
+      effectiveFrom: toInputValue(row.effectiveFrom),
+      effectiveTo: toInputValue(row.effectiveTo),
+      remark: row.remark || '',
+    });
+  }
+
+  async function updatePolicy(values: { rate: string; calculationMode: Policy['calculationMode']; effectiveFrom: string; effectiveTo?: string; remark?: string }) {
+    if (!customerId || !editing) return;
+    try {
+      await apiRequest(`/customers/${customerId}/rebate-policies/versions/${editing.id}`, token, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          rate: String(values.rate).trim(),
+          calculationMode: values.calculationMode,
+          effectiveFrom: new Date(values.effectiveFrom).toISOString(),
+          effectiveTo: values.effectiveTo ? new Date(values.effectiveTo).toISOString() : null,
+          remark: values.remark ?? '',
+        }),
+      });
+      setEditing(null); editForm.resetFields(); await refresh();
+    } catch (error) { onError(error instanceof Error ? error.message : '返点政策修改失败'); }
   }
 
   async function disablePolicy(policyId: string) {
@@ -139,7 +205,7 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
 
   const dimensionLabel = dimension === 'account' ? '账户维度' : dimension === 'subject' ? '主体维度' : '客户维度';
 
-  return <Card title="客户返点政策（三维度）" extra={<Button type="primary" disabled={!customerId || (dimension === 'subject' && !subjectId) || (dimension === 'account' && (!subjectId || !accountId))} onClick={() => setModalOpen(true)}>新增{dimensionLabel}政策</Button>} loading={loading}>
+  return <Card title="客户返点政策（三维度）" extra={<Button type="primary" disabled={!customerId || (dimension === 'subject' && !subjectId) || (dimension === 'account' && (!subjectId || !accountId))} onClick={() => { form.setFieldsValue({ effectiveFrom: nowInputValue() }); setModalOpen(true); }}>新增{dimensionLabel}政策</Button>} loading={loading}>
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <Space wrap>
         <Select style={{ width: 240 }} placeholder="请选择客户" value={customerId} onChange={setCustomerId} options={customers.map((item) => ({ value: item.id, label: `${item.name}（${item.customerCode}）` }))} />
@@ -151,14 +217,17 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
       {!selectedCustomer && <Alert type="info" message="暂无可访问客户" />}
 
       {selectedCustomer && <Card size="small" title={`当前有效政策：${selectedCustomer.name}${selectedSubject ? ` / ${selectedSubject.name}` : ''}${selectedAccount ? ` / ${selectedAccount.name}` : ''}`}>
-        {current ? <Space direction="vertical">
-          {formatDimension(current.dimension)}
-          <Typography.Text>返点类型：{formatType(current.rebateType)}</Typography.Text>
-          <Typography.Text>计算方向：{formatMode(current.calculationMode)}</Typography.Text>
-          <Typography.Text>返点比例：{current.rate}%</Typography.Text>
-          <Typography.Text>有效期：{formatTime(current.effectiveFrom)} 至 {formatTime(current.effectiveTo)}</Typography.Text>
-          <Tag color={current.policyStatus === 'ACTIVE' ? 'green' : 'default'}>{current.policyStatus === 'ACTIVE' ? '启用' : '停用'}</Tag>
-        </Space> : <Alert type="warning" message={`该${dimensionLabel}当前没有有效返点政策`} />}
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {(['FIXED_ADD', 'PRIVATE_DIVIDE'] as Policy['rebateType'][]).map((type) => {
+            const item = currentPolicies[type];
+            return <div key={type} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <Tag color={type === 'FIXED_ADD' ? 'blue' : 'magenta'}>{formatType(type)}</Tag>
+              {item
+                ? <Typography.Text>{item.rate}% · {formatMode(item.calculationMode)} · {formatTime(item.effectiveFrom)} 至 {formatTime(item.effectiveTo)}</Typography.Text>
+                : <Typography.Text type="secondary">未设置</Typography.Text>}
+            </div>;
+          })}
+        </Space>
       </Card>}
 
       <Table rowKey="id" dataSource={history} pagination={false} columns={[
@@ -170,18 +239,50 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
         { title: '生效时间', dataIndex: 'effectiveFrom', render: formatTime },
         { title: '失效时间', dataIndex: 'effectiveTo', render: formatTime },
         { title: '状态', dataIndex: 'status', render: (value: string) => <Tag color={value === 'ACTIVE' ? 'green' : 'default'}>{value === 'ACTIVE' ? '有效' : '已停用'}</Tag> },
-        { title: '操作', key: 'action', render: (_: unknown, row: Policy) => row.policyStatus === 'ACTIVE' ? <Button danger type="link" onClick={() => void disablePolicy(row.policyId)}>停用</Button> : null },
+        {
+          title: '操作', key: 'action', render: (_: unknown, row: Policy) => <Space size={0}>
+            <Button type="link" onClick={() => openEdit(row)}>编辑</Button>
+            {row.policyStatus === 'ACTIVE' && row.status === 'ACTIVE' ? <Button danger type="link" onClick={() => void disablePolicy(row.policyId)}>停用</Button> : null}
+          </Space>,
+        },
       ]} />
     </Space>
 
-    <Modal title={`新增${dimensionLabel}返点政策版本`} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消" width={600}>
+    <Modal title={`新增${dimensionLabel}返点政策`} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消" width={620}>
       <Alert type="info" message={`客户：${selectedCustomer?.name || ''}${selectedSubject ? ` / 主体：${selectedSubject.name}` : ''}${selectedAccount ? ` / 账户：${selectedAccount.name}` : ''}`} style={{ marginBottom: 16 }} />
-      <Form form={form} layout="vertical" onFinish={createPolicy} initialValues={{ rebateType: 'FIXED_ADD', calculationMode: 'CASH_TO_CREDIT' }}>
-        <Form.Item name="rebateType" label="返点类型" rules={[{ required: true, message: '请选择返点类型' }]}><Select options={[{ value: 'FIXED_ADD', label: '固定返点（常规/对公）' }, { value: 'PRIVATE_DIVIDE', label: '私反客户政策（激励/对私）' }]} /></Form.Item>
-        <Form.Item name="calculationMode" label="计算方向" rules={[{ required: true, message: '请选择计算方向' }]}><Select options={[{ value: 'CASH_TO_CREDIT', label: '人民币 → 账户币（币=现金×(1+返点)）' }, { value: 'CREDIT_TO_CASH', label: '账户币 → 人民币（现金=币/(1+返点)）' }]} /></Form.Item>
-        <Form.Item name="rate" label="返点比例（%）" rules={[{ required: true, message: '请输入返点比例' }, { pattern: /^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, message: '请输入大于 -100 且小于 100 的比例' }]}><Input placeholder="例如 10、6.5 或 -5（代运营服务费扣除用负数）" /></Form.Item>
+      <Form form={form} layout="vertical" onFinish={createPolicies} initialValues={{ modePublic: 'CASH_TO_CREDIT', modePrivate: 'CREDIT_TO_CASH' }}>
+        <Card size="small" title="对公返点（常规）" style={{ marginBottom: 12 }}>
+          <Space.Compact block>
+            <Form.Item name="ratePublic" label="对公返点比例（%）" rules={[{ required: true, message: '请填写对公返点比例（没有就填 0）' }, { pattern: /^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, message: '请输入大于 -100 且小于 100 的比例' }]} style={{ flex: 1, marginRight: 12 }}>
+              <Input placeholder="例如 10" />
+            </Form.Item>
+            <Form.Item name="modePublic" label="计算方向" rules={[{ required: true }]} style={{ width: 240 }}>
+              <Select options={[{ value: 'CASH_TO_CREDIT', label: '人民币 → 账户币' }, { value: 'CREDIT_TO_CASH', label: '账户币 → 人民币' }]} />
+            </Form.Item>
+          </Space.Compact>
+        </Card>
+        <Card size="small" title="私返客户政策（激励/对私）" style={{ marginBottom: 12 }}>
+          <Space.Compact block>
+            <Form.Item name="ratePrivate" label="私返比例（%）" rules={[{ required: true, message: '请填写私返比例（没有就填 0）' }, { pattern: /^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, message: '请输入大于 -100 且小于 100 的比例' }]} style={{ flex: 1, marginRight: 12 }}>
+              <Input placeholder="例如 5" />
+            </Form.Item>
+            <Form.Item name="modePrivate" label="计算方向" rules={[{ required: true }]} style={{ width: 240 }}>
+              <Select options={[{ value: 'CREDIT_TO_CASH', label: '账户币 → 人民币' }, { value: 'CASH_TO_CREDIT', label: '人民币 → 账户币' }]} />
+            </Form.Item>
+          </Space.Compact>
+        </Card>
         <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]}><Input type="datetime-local" /></Form.Item>
         <Form.Item name="effectiveTo" label="失效时间"><Input type="datetime-local" /></Form.Item>
+        <Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} showCount /></Form.Item>
+      </Form>
+    </Modal>
+
+    <Modal title={`编辑返点政策（${editing ? formatType(editing.rebateType) : ''} / 第 ${editing?.version ?? ''} 版）`} open={!!editing} onCancel={() => setEditing(null)} onOk={() => editForm.submit()} okText="保存修改" cancelText="取消" width={560}>
+      <Form form={editForm} layout="vertical" onFinish={updatePolicy}>
+        <Form.Item name="rate" label="返点比例（%）" rules={[{ required: true, message: '请输入返点比例' }, { pattern: /^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, message: '请输入大于 -100 且小于 100 的比例' }]}><Input /></Form.Item>
+        <Form.Item name="calculationMode" label="计算方向" rules={[{ required: true }]}><Select options={[{ value: 'CASH_TO_CREDIT', label: '人民币 → 账户币' }, { value: 'CREDIT_TO_CASH', label: '账户币 → 人民币' }]} /></Form.Item>
+        <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]}><Input type="datetime-local" /></Form.Item>
+        <Form.Item name="effectiveTo" label="失效时间（留空表示长期有效）"><Input type="datetime-local" /></Form.Item>
         <Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} showCount /></Form.Item>
       </Form>
     </Modal>

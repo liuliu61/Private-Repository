@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, RebateCalculationMode, RebateRuleStatus, RebateRuleType } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCustomerRebatePolicyVersionDto, CustomerPolicyAtQueryDto, CustomerPolicyListQueryDto } from './business.dto';
+import { CreateCustomerRebatePolicyVersionDto, CustomerPolicyAtQueryDto, CustomerPolicyListQueryDto, UpdateCustomerRebatePolicyVersionDto } from './business.dto';
 
 export type CustomerPolicyMatchLevel = 'ACCOUNT_SUBJECT' | 'ACCOUNT' | 'SUBJECT' | 'CUSTOMER';
 
@@ -170,21 +170,30 @@ export class CustomerRebatePolicyService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
       const policies = await tx.customerRebatePolicy.findMany({
-        where: { customerId, adSubjectId: dto.subjectId ?? null, adAccountId: dto.accountId ?? null, status: RebateRuleStatus.ACTIVE },
+        where: {
+          customerId,
+          adSubjectId: dto.subjectId ?? null,
+          adAccountId: dto.accountId ?? null,
+          status: RebateRuleStatus.ACTIVE,
+          versions: { some: { rebateType: dto.rebateType } },
+        },
         include: { versions: { where: { status: RebateRuleStatus.ACTIVE } } },
         orderBy: { createdAt: 'asc' },
       });
       for (const policy of policies) {
         for (const version of policy.versions) {
+          if (version.rebateType !== dto.rebateType) continue;
           if (version.effectiveFrom < (effectiveTo ?? new Date('9999-12-31T23:59:59.999Z')) && (version.effectiveTo === null || version.effectiveTo > effectiveFrom)) {
             this.throwConflict();
           }
         }
       }
-      const policy = policies[0] ?? await tx.customerRebatePolicy.create({
-        data: { name: `${customer.name}${dimensionName}返点政策`, customerId, adSubjectId: dto.subjectId ?? null, adAccountId: dto.accountId ?? null, createdBy: context.sub, remark: dto.remark },
+      const typeLabel = dto.rebateType === RebateRuleType.FIXED_ADD ? '对公返点' : '私返政策';
+      const matchedPolicy = policies.find((item) => item.versions.every((version) => version.rebateType === dto.rebateType));
+      const policy = matchedPolicy ?? await tx.customerRebatePolicy.create({
+        data: { name: `${customer.name}${dimensionName}${typeLabel}`, customerId, adSubjectId: dto.subjectId ?? null, adAccountId: dto.accountId ?? null, createdBy: context.sub, remark: dto.remark },
       });
-      const versionNumber = Math.max(0, ...policies.flatMap((item) => item.versions.map((version) => version.version))) + 1;
+      const versionNumber = Math.max(0, ...(matchedPolicy ? matchedPolicy.versions.filter((item) => item.rebateType === dto.rebateType).map((version) => version.version) : [0])) + 1;
       const version = await tx.customerRebatePolicyVersion.create({
         data: { policyId: policy.id, version: versionNumber, rebateType: dto.rebateType, calculationMode: dto.calculationMode, rate, effectiveFrom, effectiveTo, createdBy: context.sub, remark: dto.remark },
       });
@@ -221,6 +230,70 @@ export class CustomerRebatePolicyService {
         remark: version.remark ?? policy.remark,
       };
     });
+  }
+
+  async updateVersion(customerId: string, versionId: string, dto: UpdateCustomerRebatePolicyVersionDto, context: AccessContext) {
+    this.assertEditPermission(context);
+    const customer = await this.getAccessibleCustomer(customerId, context);
+    const version = await this.prisma.customerRebatePolicyVersion.findFirst({
+      where: { id: versionId, policy: { customerId } },
+      include: { policy: true },
+    });
+    if (!version) throw new NotFoundException({ success: false, code: 'CUSTOMER_REBATE_POLICY_NOT_FOUND', message: '该返点政策版本不存在' });
+
+    const effectiveFrom = dto.effectiveFrom ? new Date(dto.effectiveFrom) : version.effectiveFrom;
+    const effectiveTo = dto.effectiveTo === null ? null : dto.effectiveTo ? new Date(dto.effectiveTo) : version.effectiveTo;
+    if (effectiveTo && effectiveTo <= effectiveFrom) throw new ConflictException({ success: false, code: 'CUSTOMER_REBATE_POLICY_CONFLICT', message: '生效时间必须早于失效时间' });
+
+    const rate = dto.rate !== undefined
+      ? new Prisma.Decimal(dto.rate).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP)
+      : version.rate;
+    if (rate.lte(-100) || rate.gte(100)) throw new ConflictException({ success: false, code: 'CUSTOMER_REBATE_POLICY_INVALID_RATE', message: '返点比例必须大于 -100% 且小于 100%' });
+
+    const siblings = await this.prisma.customerRebatePolicyVersion.findMany({
+      where: { policyId: version.policyId, status: RebateRuleStatus.ACTIVE, rebateType: version.rebateType, id: { not: version.id } },
+    });
+    for (const sibling of siblings) {
+      if (sibling.effectiveFrom < (effectiveTo ?? new Date('9999-12-31T23:59:59.999Z')) && (sibling.effectiveTo === null || sibling.effectiveTo > effectiveFrom)) {
+        this.throwConflict();
+      }
+    }
+
+    const updated = await this.prisma.customerRebatePolicyVersion.update({
+      where: { id: version.id },
+      data: {
+        calculationMode: dto.calculationMode ?? version.calculationMode,
+        rate,
+        effectiveFrom,
+        effectiveTo,
+        remark: dto.remark === undefined ? version.remark : dto.remark,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        operatorId: context.sub,
+        organizationId: customer.agentId,
+        actionType: 'CUSTOMER_REBATE_POLICY_VERSION_UPDATE',
+        businessType: 'CUSTOMER_REBATE_POLICY',
+        businessId: version.policyId,
+        result: 'SUCCESS',
+        beforeData: { rate: version.rate.toFixed(4), effectiveFrom: version.effectiveFrom.toISOString(), effectiveTo: version.effectiveTo?.toISOString() ?? null, remark: version.remark ?? null },
+        afterData: { rate: updated.rate.toFixed(4), effectiveFrom: updated.effectiveFrom.toISOString(), effectiveTo: updated.effectiveTo?.toISOString() ?? null, remark: updated.remark ?? null },
+      },
+    });
+    return {
+      id: updated.id,
+      policyId: updated.policyId,
+      customerId,
+      version: updated.version,
+      rebateType: updated.rebateType,
+      calculationMode: updated.calculationMode,
+      rate: updated.rate.toFixed(4),
+      effectiveFrom: updated.effectiveFrom,
+      effectiveTo: updated.effectiveTo,
+      status: updated.status,
+      remark: updated.remark,
+    };
   }
 
   async disable(customerId: string, policyId: string, context: AccessContext) {

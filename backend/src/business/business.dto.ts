@@ -329,6 +329,14 @@ export class CreateCustomerRebatePolicyVersionDto {
   @IsOptional() @IsString() @MaxLength(255) remark?: string;
 }
 
+export class UpdateCustomerRebatePolicyVersionDto {
+  @IsOptional() @IsEnum(RebateCalculationMode) calculationMode?: RebateCalculationMode;
+  @IsOptional() @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(rate) rate?: string;
+  @IsOptional() @IsDateString({}, { message: '生效时间格式不正确' }) effectiveFrom?: string;
+  @IsOptional() @IsDateString({}, { message: '失效时间格式不正确' }) effectiveTo?: string;
+  @IsOptional() @IsString() @MaxLength(255) remark?: string;
+}
+
 export class SupplierRebatePolicyQueryDto extends CustomerPolicyAtQueryDto {
   @IsOptional() @IsEnum(SupplierPlatform) platform?: SupplierPlatform;
   @IsOptional() @IsUUID('4', { message: '主体ID格式不正确' }) subjectId?: string;
