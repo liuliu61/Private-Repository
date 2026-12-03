@@ -35,7 +35,7 @@ read -rp "数据库地址 (127.0.0.1): " DB_HOST; DB_HOST=${DB_HOST:-127.0.0.1}
 read -rp "数据库端口 (3306): " DB_PORT; DB_PORT=${DB_PORT:-3306}
 read -rp "数据库名 (agent_finance): " DB_NAME; DB_NAME=${DB_NAME:-agent_finance}
 read -rp "数据库用户名 (finance): " DB_USER; DB_USER=${DB_USER:-finance}
-read -rsp "数据库密码: " DB_PASS; echo
+read -rp "数据库密码（明文可见，请核对后再回车）: " DB_PASS; echo "  已输入密码长度: ${#DB_PASS}"
 [ -n "$DB_PASS" ] || die "数据库密码不能为空"
 read -rp "访问域名或服务器IP: " DOMAIN
 [ -n "$DOMAIN" ] || die "域名不能为空"
