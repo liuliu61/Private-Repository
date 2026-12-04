@@ -35,3 +35,6 @@ backend/storage/
 *.bak2
 backend/fund_type_schema*.py
 fix_*.py
+
+# TypeScript 增量构建缓存
+*.tsbuildinfo
