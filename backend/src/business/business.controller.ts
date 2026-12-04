@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ExportService } from '../common/export.service';
@@ -43,6 +43,7 @@ export class BusinessController {
   @Post('customers/:customerId/rebate-policies') createCustomerRebatePolicy(@Param() params: CustomerIdParamDto, @Body() dto: CreateCustomerRebatePolicyVersionDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.create(params.customerId, dto, r.user); }
   @Post('customers/:customerId/rebate-policies/:id/disable') disableCustomerRebatePolicy(@Param() params: CustomerPolicyIdParamDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.disable(params.customerId, params.id, r.user); }
   @Patch('customers/:customerId/rebate-policies/versions/:versionId') updateCustomerRebatePolicyVersion(@Param('customerId') customerId: string, @Param('versionId') versionId: string, @Body() dto: UpdateCustomerRebatePolicyVersionDto, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.updateVersion(customerId, versionId, dto, r.user); }
+  @Delete('customers/:customerId/rebate-policies/versions/:versionId') deleteCustomerRebatePolicyVersion(@Param('customerId') customerId: string, @Param('versionId') versionId: string, @Req() r: AuthenticatedRequest) { return this.customerPolicyService.deleteVersion(customerId, versionId, r.user); }
   @Get('suppliers') suppliers(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listSuppliers(q, r.user); }
   @Post('suppliers') createSupplier(@Body() dto: CreateSupplierDto, @Req() r: AuthenticatedRequest) { return this.service.createSupplier(dto, r.user); }
   @Get('suppliers/:supplierId/accounts') supplierAccounts(@Param() params: SupplierIdParamDto, @Req() r: AuthenticatedRequest) { return this.service.listSupplierAccounts(params.supplierId, r.user); }

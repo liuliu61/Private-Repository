@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
-import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 
 
 type Customer = { id: string; name: string; customerCode: string };
@@ -197,6 +197,12 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
     } catch (error) { onError(error instanceof Error ? error.message : '返点政策修改失败'); }
   }
 
+  async function deletePolicy(versionId: string) {
+    if (!customerId) return;
+    try { await apiRequest(`/customers/${customerId}/rebate-policies/versions/${versionId}`, token, { method: 'DELETE' }); await refresh(); }
+    catch (error) { onError(error instanceof Error ? error.message : '返点政策删除失败'); }
+  }
+
   async function disablePolicy(policyId: string) {
     if (!customerId) return;
     try { await apiRequest(`/customers/${customerId}/rebate-policies/${policyId}/disable`, token, { method: 'POST' }); await refresh(); }
@@ -242,7 +248,9 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
         {
           title: '操作', key: 'action', render: (_: unknown, row: Policy) => <Space size={0}>
             <Button type="link" onClick={() => openEdit(row)}>编辑</Button>
-            {row.policyStatus === 'ACTIVE' && row.status === 'ACTIVE' ? <Button danger type="link" onClick={() => void disablePolicy(row.policyId)}>停用</Button> : null}
+            {row.policyStatus === 'ACTIVE' && row.status === 'ACTIVE'
+              ? <Button danger type="link" onClick={() => void disablePolicy(row.policyId)}>停用</Button>
+              : <Popconfirm title="确认删除这条政策记录？" description="删除后不可恢复，已被采购单引用的记录会被拒绝。" okText="删除" cancelText="取消" onConfirm={() => void deletePolicy(row.id)}><Button danger type="link">删除</Button></Popconfirm>}
           </Space>,
         },
       ]} />

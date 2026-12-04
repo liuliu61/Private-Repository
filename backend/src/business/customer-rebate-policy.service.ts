@@ -296,6 +296,41 @@ export class CustomerRebatePolicyService {
     };
   }
 
+  async deleteVersion(customerId: string, versionId: string, context: AccessContext) {
+    this.assertEditPermission(context);
+    const customer = await this.getAccessibleCustomer(customerId, context);
+    const version = await this.prisma.customerRebatePolicyVersion.findFirst({
+      where: { id: versionId, policy: { customerId } },
+      include: { policy: true },
+    });
+    if (!version) throw new NotFoundException({ success: false, code: 'CUSTOMER_REBATE_POLICY_NOT_FOUND', message: '该返点政策版本不存在' });
+    if (version.status === RebateRuleStatus.ACTIVE && version.policy.status === RebateRuleStatus.ACTIVE) {
+      throw new BadRequestException({ success: false, code: 'CUSTOMER_REBATE_POLICY_ACTIVE_CANNOT_DELETE', message: '生效中的政策不能删除，请先停用' });
+    }
+    const referenced = await this.prisma.purchaseOrder.count({ where: { customerPolicyVersionId: versionId } });
+    if (referenced > 0) {
+      throw new BadRequestException({ success: false, code: 'CUSTOMER_REBATE_POLICY_VERSION_REFERENCED', message: `该政策版本已被 ${referenced} 个采购单引用，不能删除` });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.customerRebatePolicyVersion.delete({ where: { id: versionId } });
+      const remain = await tx.customerRebatePolicyVersion.count({ where: { policyId: version.policyId } });
+      if (remain === 0) await tx.customerRebatePolicy.delete({ where: { id: version.policyId } });
+      await tx.auditLog.create({
+        data: {
+          operatorId: context.sub,
+          organizationId: customer.agentId,
+          actionType: 'CUSTOMER_REBATE_POLICY_VERSION_DELETE',
+          businessType: 'CUSTOMER_REBATE_POLICY',
+          businessId: version.policyId,
+          result: 'SUCCESS',
+          beforeData: { versionId, version: version.version, rebateType: version.rebateType, rate: version.rate.toFixed(4), effectiveFrom: version.effectiveFrom.toISOString(), effectiveTo: version.effectiveTo?.toISOString() ?? null },
+          afterData: { deleted: true },
+        },
+      });
+    });
+    return { id: versionId, deleted: true };
+  }
+
   async disable(customerId: string, policyId: string, context: AccessContext) {
     this.assertEditPermission(context);
     const customer = await this.getAccessibleCustomer(customerId, context);
