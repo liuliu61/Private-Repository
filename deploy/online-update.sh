@@ -11,13 +11,13 @@
 #
 # 可选环境变量：
 #   APP_DIR=/www/wwwroot/agent-finance   项目目录
-#   BRANCH=feature/public-private-invoice-flow
+#   BRANCH=main
 #   SKIP_BACKUP=1                        跳过自动备份（先在宝塔手动备份过再用）
 # ============================================================
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/www/wwwroot/agent-finance}"
-BRANCH="${BRANCH:-feature/public-private-invoice-flow}"
+BRANCH="${BRANCH:-main}"
 BACKUP_DIR="${BACKUP_DIR:-/www/backup/agent-finance}"
 SKIP_BACKUP="${SKIP_BACKUP:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
@@ -31,7 +31,7 @@ die()  { printf '\n%s  ✗ %s%s\n\n' "$c_err" "$*" "$c_off" >&2; exit 1; }
 cd "$APP_DIR" 2>/dev/null || die "找不到项目目录：$APP_DIR"
 
 [ -f backend/.env ]  || die "缺少 backend/.env，请先按 DEPLOY.md 配置"
-[ -f frontend/.env ] || die "缺少 frontend/.env，请先按 DEPLOY.md 配置"
+{ [ -f frontend/.env ] || [ -f frontend/.env.production ]; } || die "缺少 frontend/.env(.production)，请先按 DEPLOY.md 配置"
 command -v node >/dev/null || die "找不到 node，请确认已安装 Node.js"
 command -v npm  >/dev/null || die "找不到 npm，请确认已安装 Node.js"
 command -v pm2  >/dev/null || die "找不到 pm2，请在宝塔 PM2 管理器里安装"
@@ -40,8 +40,12 @@ step "0/7 记录当前版本（回滚用）"
 PREV_COMMIT="$(git rev-parse --short HEAD)"
 ok "当前版本：$PREV_COMMIT"
 
+BE_PORT="$(grep -E '^BACKEND_PORT=' backend/.env 2>/dev/null | head -1 | cut -d= -f2- | tr -d ' "' || true)"
+BE_PORT="${BE_PORT:-3001}"
+FE_PORT="${FRONTEND_PORT:-3004}"
+
 step "1/7 拉取最新代码"
-git pull --ff-only origin "$BRANCH" || die "git pull 失败：服务器上有未提交改动或网络不通，请先处理"
+git pull --ff-only origin "$BRANCH" || die "git pull 失败：服务器上有未提交改动或网络不通。确认可丢弃本地改动后执行：git fetch origin && git reset --hard origin/$BRANCH"
 ok "代码已更新到 $(git rev-parse --short HEAD)"
 
 step "2/7 备份数据库"
@@ -99,7 +103,7 @@ step "6/7 构建前后端"
 ok "后端构建完成"
 (
   cd frontend
-  set -a; . ./.env; set +a
+  set -a; if [ -f ./.env.production ]; then . ./.env.production; else . ./.env; fi; set +a
   NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}" npm run build
 ) || die "前端构建失败"
 ok "前端构建完成"
@@ -114,7 +118,7 @@ export PM2_LOG_DIR
 if pm2 describe agent-backend >/dev/null 2>&1; then
   pm2 reload ecosystem.config.js --update-env
 else
-  pm2 start ecosystem.config.js
+  BACKEND_PORT="$BE_PORT" FRONTEND_PORT="$FE_PORT" pm2 start ecosystem.config.js
 fi
 ok "pm2 已重启"
 
@@ -122,8 +126,8 @@ printf '  等待服务就绪'
 READY=0
 for i in $(seq 1 40); do
   sleep 2
-  if curl -fsS --max-time 3 http://127.0.0.1:3001/api/health >/dev/null 2>&1 \
-     && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3003/login; then
+  if curl -fsS --max-time 3 "http://127.0.0.1:${BE_PORT}/api/health" >/dev/null 2>&1 \
+     && curl -fsS --max-time 3 -o /dev/null "http://127.0.0.1:${FE_PORT}/"; then
     READY=1; break
   fi
   printf '.'
@@ -131,8 +135,8 @@ done
 printf '\n'
 [ "$READY" = "1" ] || die "服务未在 80 秒内就绪，请执行 pm2 logs agent-backend --lines 60 查看原因"
 
-ok "后端 http://127.0.0.1:3001/api/health 正常"
-ok "前端 http://127.0.0.1:3003/login 正常"
+ok "后端 http://127.0.0.1:${BE_PORT}/api/health 正常"
+ok "前端 http://127.0.0.1:${FE_PORT}/ 正常"
 
 printf '\n%s🎉 上线完成%s\n' "$c_ok" "$c_off"
 printf '   版本：%s\n' "$(git rev-parse --short HEAD)"

@@ -6,7 +6,7 @@
  *   pm2 start ecosystem.config.js --only agent-backend   # 只启动后端
  *
  * 端口配置（可选，默认 3001/3004）：
- *   BACKEND_PORT=3001 FRONTEND_PORT=3003 pm2 start ecosystem.config.js
+ *   BACKEND_PORT=3001 FRONTEND_PORT=3004 pm2 start ecosystem.config.js
  *
  * ⚠️ 重要：修改本文件后，必须 delete 后重新 start，restart 不会重新读取配置：
  *   pm2 delete agent-backend agent-frontend
