@@ -140,7 +140,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {filtered.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "#8b97ae" }}>暂无端口数据</div>}
+          {filtered.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-3)" }}>暂无端口数据</div>}
           {filtered.map((c: PortChannel) => (
             <div key={c.channelName} style={{
               display: "flex", alignItems: "center", gap: 24, padding: "16px 20px",
@@ -148,7 +148,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
               background: c.isPinned ? "rgba(22, 119, 255, 0.04)" : "#fff",
             }}>
               <div style={{ width: 160, flexShrink: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#e9eefb", display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-1)", display: "flex", alignItems: "center", gap: 6 }}>
                   <BankOutlined /> {c.channelName}
                   {c.isPinned && <Tag color="blue">置顶</Tag>}
                 </div>
@@ -201,7 +201,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
             },
             {
               key: "recharges", label: `打款记录（${detailRecharges.length}）`,
-              children: detailLoading ? <div style={{ textAlign: "center", padding: 40, color: "#8b97ae" }}>加载中...</div> : detailRecharges.length > 0 ? (
+              children: detailLoading ? <div style={{ textAlign: "center", padding: 40, color: "var(--text-3)" }}>加载中...</div> : detailRecharges.length > 0 ? (
                 <Table rowKey="id" size="small" dataSource={detailRecharges} pagination={false} locale={{ emptyText: "暂无记录" }} columns={[
                   { title: "充值单号", dataIndex: "requestNo" },
                   { title: "客户", dataIndex: "customerName", render: (v: string) => v || "—" },
@@ -211,7 +211,7 @@ export default function PortWalletPanel({ token, onError }: { token: string; onE
                   { title: "状态", dataIndex: "status", render: (v: string) => { const m: Record<string, any> = { PENDING: { c: "orange", l: "待处理" }, CONFIRMED: { c: "green", l: "已确认" }, REJECTED: { c: "red", l: "已驳回" } }; return <Tag color={m[v]?.c || "default"}>{m[v]?.l || v}</Tag>; } },
                   { title: "创建时间", dataIndex: "createdAt", render: (v: string) => new Date(v).toLocaleString("zh-CN") },
                 ]} />
-              ) : <div style={{ textAlign: "center", padding: 40, color: "#8b97ae" }}>暂无打款记录</div>,
+              ) : <div style={{ textAlign: "center", padding: 40, color: "var(--text-3)" }}>暂无打款记录</div>,
             },
           ]} />
         )}

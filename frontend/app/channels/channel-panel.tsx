@@ -184,7 +184,7 @@ export default function ChannelPanel({ token, onError }: { token: string; onErro
       />
 
       <Modal title={detail ? `端口详情 - ${detail.channel.name}` : '端口详情'} open={detailOpen} onCancel={() => setDetailOpen(false)} footer={null} width={900}>
-        {detailLoading ? <div style={{ textAlign: 'center', padding: 40, color: '#8b97ae' }}>加载中...</div> : detail && (
+        {detailLoading ? <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-3)' }}>加载中...</div> : detail && (
           <div>
             <div style={{ display: 'flex', gap: 32, marginBottom: 16 }}>
               <div><div style={{ fontSize: 12, color: '#9aa6bf' }}>总充值单数</div><div style={{ fontSize: 20, fontWeight: 700 }}>{detail.recharge.totalCount} 笔</div></div>

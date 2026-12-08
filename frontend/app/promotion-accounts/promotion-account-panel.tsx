@@ -321,7 +321,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
         }
       >
         {!selectedCustomer ? (
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#8b97ae' }}>请先选择客户查看推广账户</div>
+          <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>请先选择客户查看推广账户</div>
         ) : (
           <div>
             <Space style={{ marginBottom: 12 }} wrap>
@@ -580,7 +580,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
               children: transactions.length > 0 ? (
                 <Table rowKey="id" dataSource={transactions} columns={txColumns} size="small" scroll={{ x: 1000 }} pagination={{ pageSize: 10 }} />
               ) : (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: '#8b97ae' }}>暂无交易记录</div>
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>暂无交易记录</div>
               ),
             },
           ]} />
@@ -600,7 +600,7 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 12, color: '#9aa6bf', marginBottom: 4 }}>推广账户</div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: '#e9eefb' }}>{currentAccount.accountName}</div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-1)' }}>{currentAccount.accountName}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: 12, color: '#9aa6bf', marginBottom: 4 }}>累计充值金额(账户币)</div>

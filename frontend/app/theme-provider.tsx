@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ConfigProvider, App as AntdApp, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
@@ -9,6 +9,9 @@ import { apiRequest, getToken } from './utils/api';
 
 // DatePicker 的月份/星期文案来自 dayjs，必须显式设置中文
 dayjs.locale('zh-cn');
+
+// 服务端不执行 layout effect，避免 Next.js SSR 告警
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /** 四种显示模式，配色取自 liKeYun Liquid Glass UI */
 export type ThemeKey = 'grid' | 'aurora' | 'prism' | 'light' | 'auto';
@@ -368,15 +371,19 @@ function readStoredTheme(): ThemeKey {
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeKey>(DEFAULT_THEME);
+  // 主题确定前不渲染业务界面：首屏 HTML 用的是服务端默认的深色 token，
+  // 若浏览器里存的是浅色主题，React 同步前会出现「白底白字」的瞬间。
+  const [ready, setReady] = useState(false);
 
   const apply = useCallback((next: ThemeKey) => {
     document.documentElement.dataset.theme = resolveTheme(next);
   }, []);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const initial = readStoredTheme();
     setThemeState(initial);
     apply(initial);
+    setReady(true);
 
     // 登录后以服务端偏好为准，实现跨设备同步
     const token = getToken();
@@ -425,7 +432,9 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   return (
     <ThemeCtx.Provider value={ctx}>
       <ConfigProvider locale={zhCN} theme={config as any}>
-        <AntdApp>{children}</AntdApp>
+        <AntdApp>
+          <div className="theme-gate" data-ready={ready ? 'true' : 'false'}>{children}</div>
+        </AntdApp>
       </ConfigProvider>
     </ThemeCtx.Provider>
   );

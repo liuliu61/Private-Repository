@@ -190,7 +190,7 @@ export default function CustomerWalletPanel({ token, customers, onError }: { tok
         <Descriptions.Item label="授信余额"><span style={{ color: '#34d399', fontWeight: 600 }}>{selected.creditAvailable}</span></Descriptions.Item>
         <Descriptions.Item label="垫款未还"><span style={{ color: Number(selected.advanceOutstanding) > 0 ? '#fb7185' : undefined, fontWeight: 600 }}>{selected.advanceOutstanding}</span></Descriptions.Item>
       </Descriptions>
-      <div style={{ marginTop: 16, marginBottom: 8, fontWeight: 600, color: '#e9eefb' }}>流水记录</div>
+      <div style={{ marginTop: 16, marginBottom: 8, fontWeight: 600, color: 'var(--text-1)' }}>流水记录</div>
       <Table rowKey="id" size="small" pagination={false} dataSource={transactions} scroll={{ x: 900 }} columns={[
         { title: '流水号', dataIndex: 'transactionNo', width: 180 },
         { title: '类型', dataIndex: 'businessType', width: 120, render: (value: string) => <Tag color="blue">{typeName[value] || value}</Tag> },

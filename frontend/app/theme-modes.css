@@ -657,3 +657,175 @@ html[data-theme='prism'] .admin-shell > .ant-layout-sider {
   background: linear-gradient(180deg, rgba(8, 12, 22, 0.6), rgba(8, 12, 22, 0.38)) !important;
 }
 html[data-theme='prism'] .system-brand { background: transparent !important; }
+
+/* ==========================================================================
+ * 浅色模式可读性兜底
+ * 输入类、下拉浮层、页签、空态、表格在浅色底上必须有足够对比度
+ * ========================================================================== */
+html[data-theme='light'] .ant-select-selection-item,
+html[data-theme='light'] .ant-select-selection-search-input,
+html[data-theme='light'] .ant-input,
+html[data-theme='light'] .ant-input-number-input,
+html[data-theme='light'] .ant-picker-input > input {
+  color: var(--text-1) !important;
+}
+
+html[data-theme='light'] .ant-select-selection-placeholder,
+html[data-theme='light'] .ant-input::placeholder,
+html[data-theme='light'] .ant-input-number-input::placeholder,
+html[data-theme='light'] .ant-picker-input > input::placeholder,
+html[data-theme='light'] .ant-select-selection-search-input::placeholder {
+  color: var(--text-4) !important;
+}
+
+html[data-theme='light'] .ant-select-item,
+html[data-theme='light'] .ant-select-item-option {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: rgba(22, 34, 53, 0.06) !important;
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: rgba(59, 111, 224, 0.12) !important;
+  color: var(--accent) !important;
+}
+html[data-theme='light'] .ant-select-item-option-disabled {
+  color: var(--text-4) !important;
+}
+html[data-theme='light'] .ant-select-dropdown .ant-empty-description,
+html[data-theme='light'] .ant-select-dropdown .ant-empty-normal {
+  color: var(--text-3) !important;
+}
+
+html[data-theme='light'] .ant-dropdown-menu-item {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .ant-dropdown-menu-item:hover {
+  background: rgba(59, 111, 224, 0.1) !important;
+  color: var(--accent) !important;
+}
+html[data-theme='light'] .ant-dropdown-menu-item-danger {
+  color: #c22f49 !important;
+}
+
+html[data-theme='light'] .admin-content .ant-tabs-tab:hover {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .admin-content .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] .ant-empty-description,
+html[data-theme='light'] .ant-table-placeholder,
+html[data-theme='light'] .ant-list-empty-text {
+  color: var(--text-3) !important;
+}
+
+html[data-theme='light'] .ant-table-thead > tr > th {
+  color: var(--text-3) !important;
+}
+html[data-theme='light'] .ant-table-tbody > tr > td {
+  color: var(--text-1) !important;
+}
+
+html[data-theme='light'] .ant-form-item-label > label {
+  color: var(--text-2) !important;
+}
+html[data-theme='light'] .ant-form-item-explain-error {
+  color: #c22f49 !important;
+}
+
+html[data-theme='light'] .ant-pagination-item a,
+html[data-theme='light'] .ant-pagination-total-text,
+html[data-theme='light'] .ant-pagination-options {
+  color: var(--text-2) !important;
+}
+
+html[data-theme='light'] .ant-modal-body,
+html[data-theme='light'] .ant-drawer-body,
+html[data-theme='light'] .ant-popover-inner-content,
+html[data-theme='light'] .ant-list-item-meta-description,
+html[data-theme='light'] .ant-typography.ant-typography-secondary {
+  color: var(--text-2) !important;
+}
+
+/* ==========================================================================
+ * 主题同步门控
+ * 服务端只能输出默认（深色）AntD token，若浏览器保存的是浅色主题，
+ * React 完成同步前会出现白底白字。主题确定前先隐藏业务内容，只保留背景。
+ * ========================================================================== */
+.theme-gate[data-ready='false'] {
+  visibility: hidden;
+}
+.theme-gate[data-ready='true'] {
+  visibility: visible;
+}
+
+/* ==========================================================================
+ * 浅色模式：按钮、标签、页签、弹层的文字兜底
+ * ========================================================================== */
+html[data-theme='light'] .admin-content .ant-btn-default {
+  color: var(--text-1) !important;
+  background: rgba(255, 255, 255, 0.66) !important;
+  border-color: rgba(22, 34, 53, 0.14) !important;
+}
+html[data-theme='light'] .admin-content .ant-btn-default:hover {
+  color: var(--accent) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: rgba(59, 111, 224, 0.45) !important;
+}
+html[data-theme='light'] .admin-content .ant-btn-text:not(.ant-btn-dangerous) {
+  color: var(--text-2) !important;
+}
+html[data-theme='light'] .admin-content .ant-btn-link:not(.ant-btn-dangerous) {
+  color: var(--accent) !important;
+}
+html[data-theme='light'] .admin-content .ant-tag:not(.ant-tag-success):not(.ant-tag-error):not(.ant-tag-warning):not(.ant-tag-processing):not(.ant-tag-blue):not(.ant-tag-green):not(.ant-tag-red):not(.ant-tag-orange):not(.ant-tag-volcano) {
+  color: var(--text-2) !important;
+  background: rgba(22, 34, 53, 0.05) !important;
+  border-color: rgba(22, 34, 53, 0.12) !important;
+}
+html[data-theme='light'] .ant-segmented-item:not(.ant-segmented-item-selected) .ant-segmented-item-label {
+  color: var(--text-2) !important;
+}
+html[data-theme='light'] .admin-content .ant-tabs-tab:not(.ant-tabs-tab-active) {
+  color: var(--text-2) !important;
+}
+html[data-theme='light'] .ant-modal-title,
+html[data-theme='light'] .ant-drawer-title,
+html[data-theme='light'] .ant-popover-message-title,
+html[data-theme='light'] .ant-popover-inner-content,
+html[data-theme='light'] .ant-modal-confirm-content {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .ant-message-notice-content {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .ant-tooltip-inner {
+  color: #ffffff !important;
+}
+
+/* 浅色模式：侧边菜单 / 分页 / 页签的 hover 与选中态不能沿用深色白字 */
+html[data-theme='light'] .admin-shell .ant-menu-item:not(.ant-menu-item-selected):hover,
+html[data-theme='light'] .admin-shell .ant-menu-submenu-title:hover,
+html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item:not(.ant-menu-item-selected):hover {
+  color: var(--text-1) !important;
+}
+html[data-theme='light'] .admin-shell .ant-menu-submenu-title:hover .anticon {
+  color: var(--accent) !important;
+}
+html[data-theme='light'] .admin-shell .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: var(--accent) !important;
+  background: rgba(59, 111, 224, 0.1) !important;
+}
+html[data-theme='light'] .admin-shell .ant-menu-submenu-selected > .ant-menu-submenu-title .anticon {
+  color: var(--accent) !important;
+}
+html[data-theme='light'] .admin-content .ant-pagination-item:hover {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: rgba(59, 111, 224, 0.45) !important;
+}
+html[data-theme='light'] .admin-content .ant-pagination-item:hover a {
+  color: var(--accent) !important;
+}
