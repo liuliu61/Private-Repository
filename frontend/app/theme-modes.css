@@ -180,7 +180,20 @@ html[data-theme='light'] .admin-shell .ant-menu-submenu-title:hover {
   background: rgba(255, 255, 255, 0.7) !important;
 }
 html[data-theme='light'] .admin-shell .ant-menu-item-selected,
-html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item-selected {
+html[data-theme='light'] .admin-shell .ant-menu-item-selected:hover,
+html[data-theme='light'] .admin-shell .ant-menu-item-selected.ant-menu-item-active,
+html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item-selected,
+html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item-selected:hover,
+html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item-selected.ant-menu-item-active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, rgba(79, 125, 255, 0.9) 0%, rgba(139, 92, 246, 0.9) 100%) !important;
+  box-shadow:
+    0 6px 20px rgba(79, 125, 255, 0.32),
+    inset 2px 2px 2px rgba(255, 255, 255, 0.34),
+    inset -2px -2px 3px rgba(0, 0, 0, 0.14) !important;
+}
+html[data-theme='light'] .admin-shell .ant-menu-item-selected .anticon,
+html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item-selected .anticon {
   color: #ffffff !important;
 }
 html[data-theme='light'] .admin-shell .ant-menu-sub .ant-menu-item:not(.ant-menu-item-selected):hover {
@@ -678,15 +691,20 @@ html[data-theme='light'] .ant-select-selection-search-input::placeholder {
   color: var(--text-4) !important;
 }
 
-html[data-theme='light'] .ant-select-item,
-html[data-theme='light'] .ant-select-item-option {
+html[data-theme='light'] .ant-select-dropdown {
+  color-scheme: light;
+}
+html[data-theme='light'] .ant-select-dropdown .ant-select-item,
+html[data-theme='light'] .ant-select-dropdown .ant-select-item-option,
+html[data-theme='light'] .ant-select-dropdown .ant-select-item-option-content {
   color: var(--text-1) !important;
 }
-html[data-theme='light'] .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+html[data-theme='light'] .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled),
+html[data-theme='light'] .ant-select-dropdown .ant-select-item-option:hover:not(.ant-select-item-option-disabled) {
   background: rgba(22, 34, 53, 0.06) !important;
   color: var(--text-1) !important;
 }
-html[data-theme='light'] .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+html[data-theme='light'] .ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
   background: rgba(59, 111, 224, 0.12) !important;
   color: var(--accent) !important;
 }

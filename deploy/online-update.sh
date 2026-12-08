@@ -104,9 +104,19 @@ ok "后端构建完成"
 (
   cd frontend
   set -a; if [ -f ./.env.production ]; then . ./.env.production; else . ./.env; fi; set +a
-  NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}" npm run build
+  # 全量重建：Next 的 .next 里既有页面 HTML 也有带 hash 的静态资源，
+  # 增量构建可能留下「旧 HTML 引用已删除 CSS」的组合，导致新样式不生效。
+  rm -rf .next.stale
+  [ -d .next ] && mv .next .next.stale
+  if ! NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}" npm run build; then
+    rm -rf .next
+    [ -d .next.stale ] && mv .next.stale .next
+    echo "前端构建失败，已恢复上一版 .next" >&2
+    exit 1
+  fi
 ) || die "前端构建失败"
 ok "前端构建完成"
+rm -rf frontend/.next.stale
 
 step "7/7 重启服务并检查"
 # 宝塔环境日志目录默认 /www/wwwlogs/pm2；不可写时自动退到项目内，避免启动失败
