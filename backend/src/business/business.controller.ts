@@ -67,6 +67,7 @@ export class BusinessController {
   @Get('ad-subjects') adSubjects(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listAdSubjects(q, r.user); }
   @Post('ad-subjects') createAdSubject(@Body() dto: CreateAdSubjectDto, @Req() r: AuthenticatedRequest) { return this.service.createAdSubject(dto, r.user); }
   @Get('ad-accounts') adAccounts(@Query() q: ListQueryDto, @Req() r: AuthenticatedRequest) { return this.service.listAdAccounts(q, r.user); }
+  @Post('customers/:customerId/ad-assets/sync-from-promotion') syncAdAssets(@Param() params: CustomerIdParamDto, @Req() r: AuthenticatedRequest) { return this.service.syncAdAssetsFromPromotionAccounts(params.customerId, r.user); }
   @Post('ad-accounts') createAdAccount(@Body() dto: CreateAdAccountDto, @Req() r: AuthenticatedRequest) { return this.service.createAdAccount(dto, r.user); }
   @Get('purchase-orders') purchaseOrders(@Query() q: PurchaseOrderQueryDto, @Req() r: AuthenticatedRequest) { return this.procurementOrderService.list(q, r.user); }
   @Post('purchase-orders/import/validate') validatePurchaseOrderImport(@Body() dto: PurchaseOrderImportDto, @Req() r: AuthenticatedRequest) { return this.procurementOrderService.validateImport(dto, r.user); }

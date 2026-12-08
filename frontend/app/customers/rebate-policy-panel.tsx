@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
-import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { SyncOutlined } from '@ant-design/icons';
 
 
 type Customer = { id: string; name: string; customerCode: string };
 type AdSubject = { id: string; name: string; subjectId?: string };
-type AdAccount = { id: string; name: string; accountId?: string; adSubjectId?: string };
+type AdAccount = { id: string; name: string; accountId?: string; adSubjectId?: string; subjectId?: string };
 type Policy = {
   id: string; policyId: string; customerId: string; version: number;
   subjectId: string | null; accountId: string | null; dimension: 'customer' | 'subject' | 'account';
@@ -67,34 +68,51 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
   useEffect(() => { if (!customerId && customers[0]) setCustomerId(customers[0].id); }, [customerId, customers]);
   useAutoRefresh(() => { if (!token) return; apiRequest<any>('/ad-accounts?page=1&pageSize=100', token).then((res: any) => { const list = Array.isArray(res) ? res : (res.items || []); setAccounts(list); }).catch(() => {}); }, [token]);
 
-  // 加载广告主体列表
-  useEffect(() => {
-    async function loadSubjects() {
-      try {
-        const res = await apiRequest<{ items: AdSubject[] } | AdSubject[]>('/ad-subjects?page=1&pageSize=100', token);
-        const list = Array.isArray(res) ? res : (res.items || []);
-        setSubjects(list);
-      } catch { setSubjects([]); }
+  const [syncing, setSyncing] = useState(false);
+  const [syncTip, setSyncTip] = useState<string>();
+
+  // 广告主体 / 广告账户：同一套数据源，一起刷新
+  const loadAdAssets = useCallback(async () => {
+    try {
+      const [subjectRes, accountRes] = await Promise.all([
+        apiRequest<{ items: AdSubject[] } | AdSubject[]>('/ad-subjects?page=1&pageSize=100', token),
+        apiRequest<{ items: AdAccount[] } | AdAccount[]>('/ad-accounts?page=1&pageSize=100', token),
+      ]);
+      setSubjects(Array.isArray(subjectRes) ? subjectRes : (subjectRes.items || []));
+      setAccounts(Array.isArray(accountRes) ? accountRes : (accountRes.items || []));
+    } catch {
+      setSubjects([]); setAccounts([]);
     }
-    void loadSubjects();
   }, [token]);
 
-  // 加载广告账户列表
-  useEffect(() => {
-    async function loadAccounts() {
-      try {
-        const res = await apiRequest<{ items: AdAccount[] } | AdAccount[]>('/ad-accounts?page=1&pageSize=100', token);
-        const list = Array.isArray(res) ? res : (res.items || []);
-        setAccounts(list);
-      } catch { setAccounts([]); }
-    }
-    void loadAccounts();
-  }, [token]);
+  useEffect(() => { void loadAdAssets(); }, [loadAdAssets]);
+
+  // 该客户在「推广账户」里的账户，同步成广告主体 / 广告账户
+  async function syncFromPromotion() {
+    if (!customerId) return;
+    setSyncing(true);
+    try {
+      const res = await apiRequest<{ total: number; createdSubjects: number; createdAccounts: number }>(
+        `/customers/${customerId}/ad-assets/sync-from-promotion`, token, { method: 'POST' },
+      );
+      if (!res.total) {
+        setSyncTip(undefined);
+        onError('该客户在「推广账户」里还没有账户，请先到 客户中心 → 推广账户 新增');
+      } else {
+        setSyncTip(`已同步 ${res.total} 个推广账户：新主体 ${res.createdSubjects} 个、新广告账户 ${res.createdAccounts} 个`);
+        await loadAdAssets();
+      }
+    } catch (error) {
+      onError(error instanceof Error ? `同步失败：${error.message}` : '同步失败');
+    } finally { setSyncing(false); }
+  }
 
   const filteredAccounts = useMemo(() => {
-    if (!subjectId) return accounts;
-    return accounts.filter((a) => a.adSubjectId === subjectId);
-  }, [accounts, subjectId]);
+    const accountSubject = (a: AdAccount) => a.subjectId || a.adSubjectId;
+    const scoped = customerId ? accounts.filter((a: AdAccount & { customerId?: string }) => !a.customerId || a.customerId === customerId) : accounts;
+    if (!subjectId) return scoped;
+    return scoped.filter((a) => accountSubject(a) === subjectId);
+  }, [accounts, subjectId, customerId]);
 
   async function refresh(id = customerId) {
     if (!id) return;
@@ -218,7 +236,11 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
         <Select style={{ width: 140 }} value={dimension} onChange={(v) => { setDimension(v); setSubjectId(undefined); setAccountId(undefined); }} options={[{ value: 'customer', label: '客户维度' }, { value: 'subject', label: '主体维度' }, { value: 'account', label: '账户维度' }]} />
         {dimension !== 'customer' && <Select style={{ width: 220 }} placeholder="请选择广告主体" value={subjectId} onChange={(v) => { setSubjectId(v); setAccountId(undefined); }} allowClear options={subjects.map((s) => ({ value: s.id, label: s.name }))} />}
         {dimension === 'account' && <Select style={{ width: 220 }} placeholder="请选择广告账户" value={accountId} onChange={setAccountId} allowClear options={filteredAccounts.map((a) => ({ value: a.id, label: a.name }))} />}
+        {dimension !== 'customer' && <Tooltip title="把该客户在「推广账户」里维护的账户同步为广告主体/广告账户"><Button icon={<SyncOutlined spin={syncing} />} loading={syncing} disabled={!customerId} onClick={() => void syncFromPromotion()}>从推广账户同步</Button></Tooltip>}
       </Space>
+
+      {dimension !== 'customer' && subjects.length === 0 && <Alert type="warning" showIcon message="还没有可选的广告主体" description="点上方「从推广账户同步」，系统会按端口把该客户的推广账户归并成主体和账户。" />}
+      {syncTip && <Alert type="success" showIcon message={syncTip} closable onClose={() => setSyncTip(undefined)} />}
 
       {!selectedCustomer && <Alert type="info" message="暂无可访问客户" />}
 

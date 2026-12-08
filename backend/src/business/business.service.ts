@@ -182,6 +182,55 @@ export class BusinessService {
     return this.prisma.adAccount.findMany({ where: { status: query.assetStatus, subject: { organizationId: ids ? { in: ids } : undefined } }, include: { subject: true, customer: true }, orderBy: { createdAt: 'desc' } });
   }
 
+  /**
+   * 把客户在「推广账户」里维护的账户同步成广告主体 / 广告账户，
+   * 供返点政策的「主体维度」「账户维度」直接选择，避免重复录入。
+   * 主体按端口（channel）归并，没有端口时归到该客户的默认主体。
+   */
+  async syncAdAssetsFromPromotionAccounts(customerId: string, context: AccessContext) {
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true, agentId: true } });
+    if (!customer) throw new NotFoundException('客户不存在');
+    if (customer.agentId) await this.scope.assertOrganizationAccess(customer.agentId, context);
+
+    const promotionAccounts = await this.prisma.promotionAccount.findMany({ where: { customerId } });
+    if (promotionAccounts.length === 0) return { total: 0, createdSubjects: 0, createdAccounts: 0 };
+
+    const mapPlatform = (value: string | null): SupplierPlatform => {
+      const v = (value || '').toUpperCase();
+      if (v.includes('DOUYIN') || v.includes('抖音') || v.includes('巨量')) return SupplierPlatform.DOUYIN;
+      if (v.includes('KUAISHOU') || v.includes('快手')) return SupplierPlatform.KUAISHOU;
+      if (v.includes('XIAOHONGSHU') || v.includes('小红书')) return SupplierPlatform.XIAOHONGSHU;
+      if (v.includes('TENCENT') || v.includes('腾讯') || v.includes('WECHAT') || v.includes('微信')) return SupplierPlatform.TENCENT;
+      return SupplierPlatform.OTHER;
+    };
+
+    let createdSubjects = 0;
+    let createdAccounts = 0;
+    for (const account of promotionAccounts) {
+      const platform = mapPlatform(account.platform);
+      const subjectCode = account.channelId ? `CH:${account.channelId}` : `CU:${customerId}`;
+      const subjectName = account.channelName || `${customer.name}·默认主体`;
+      let subject = await this.prisma.adSubject.findUnique({ where: { platform_subjectCode: { platform, subjectCode } } });
+      if (!subject) {
+        subject = await this.prisma.adSubject.create({
+          data: { subjectCode, name: subjectName, platform, organizationId: account.organizationId, status: 'ACTIVE' },
+        });
+        createdSubjects += 1;
+      }
+      const externalId = account.platformAccountId || account.id;
+      const exists = await this.prisma.adAccount.findUnique({ where: { platform_externalId: { platform, externalId } } });
+      if (!exists) {
+        await this.prisma.adAccount.create({
+          data: { externalId, name: account.accountName, platform, subjectId: subject.id, customerId, status: 'ACTIVE' },
+        });
+        createdAccounts += 1;
+      } else if (!exists.customerId) {
+        await this.prisma.adAccount.update({ where: { id: exists.id }, data: { customerId } });
+      }
+    }
+    return { total: promotionAccounts.length, createdSubjects, createdAccounts };
+  }
+
   async createAdAccount(dto: CreateAdAccountDto, context: AccessContext) {
     const subject = await this.prisma.adSubject.findUnique({ where: { id: dto.subjectId }, select: { organizationId: true } });
     if (!subject) throw new NotFoundException('广告主体不存在');
