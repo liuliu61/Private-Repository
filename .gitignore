@@ -38,3 +38,9 @@ fix_*.py
 
 # TypeScript 增量构建缓存
 *.tsbuildinfo
+
+# Agent Skill 第三方代码（无 LICENSE，不入库；用 npx skills add 安装）
+.agents/skills/
+# 决策看板生成物
+board.html
+demo.html
