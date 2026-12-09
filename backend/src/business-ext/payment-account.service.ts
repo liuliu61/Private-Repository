@@ -1,16 +1,20 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentAccountDto, UpdatePaymentAccountDto } from './business-ext.dto';
+import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
 export class PaymentAccountService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly scope: AccessScopeService) {}
 
-  async findAll(customerId?: string, departmentId?: string) {
+  async findAll(customerId?: string, context?: AccessContext) {
     const where: any = {};
     if (customerId) where.customerId = customerId;
-    // 部门数据隔离：按客户的 departmentId 过滤
-    if (departmentId) where.customer = { departmentId };
+    // 部门数据隔离：按角色数据权限过滤客户
+    if (context) {
+      const customerScope = await this.scope.customerScopeWhere(context);
+      if (Object.keys(customerScope).length > 0) where.customer = customerScope;
+    }
     const items = await this.prisma.customerPaymentAccount.findMany({
       where,
       include: { customer: { select: { id: true, name: true, customerCode: true } } },

@@ -102,15 +102,11 @@ export class BusinessService {
 
   async listCustomers(query: ListQueryDto, context: AccessContext) {
     const ids = await this.scope.getOrganizationIds(context);
-    const isAdmin = this.scope.isSuperAdmin(context);
-    const where: any = { agentId: ids ? { in: ids } : undefined };
-    if (!isAdmin && context.departmentId) {
-      where.departmentId = context.departmentId;
-    }
+    const where: any = { agentId: ids ? { in: ids } : undefined, ...(await this.scope.customerScopeWhere(context)) };
     if (query.keyword) {
       where.OR = [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }];
     }
-    return this.prisma.customer.findMany({ where, orderBy: { createdAt: 'desc' } });
+    return this.prisma.customer.findMany({ where, include: { department: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' } });
   }
 
   async createCustomer(dto: CreateCustomerDto, context: AccessContext) {

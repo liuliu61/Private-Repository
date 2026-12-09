@@ -50,7 +50,7 @@ function createFixture(withWallet = true) {
     },
     auditLog: { create: async () => ({}) },
   };
-  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [organizationId], assertOrganizationAccess: async (id: string) => { if (id !== organizationId) throw new Error('PERMISSION_DENIED'); } };
+  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [organizationId], assertOrganizationAccess: async (id: string) => { if (id !== organizationId) throw new Error('PERMISSION_DENIED'); }, customerScopeWhere: async () => ({}) };
   const context: any = { sub: operatorId, username: '财务', roles: ['FINANCE'], permissions: ['FINANCE_WALLET_VIEW', 'FINANCE_WALLET_ADJUST', 'FINANCE_WALLET_OPENING_BALANCE'] };
   return { service: new CustomerWalletService(prisma, scope), context, wallets, walletTransactions };
 }

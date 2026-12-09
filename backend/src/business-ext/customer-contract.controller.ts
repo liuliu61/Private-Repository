@@ -18,6 +18,7 @@ export class CustomerContractController {
     @Query('customerId') customerId?: string,
     @Query('status') status?: string,
     @Query('keyword') keyword?: string,
+    @Req() req?: any,
   ) {
     return this.contractService.findAll(
       parseInt(page || '1'),
@@ -25,6 +26,7 @@ export class CustomerContractController {
       customerId,
       status,
       keyword,
+      req?.user,
     );
   }
 

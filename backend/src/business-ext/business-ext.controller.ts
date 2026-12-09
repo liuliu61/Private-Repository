@@ -23,8 +23,8 @@ export class PaymentAccountController {
   constructor(private readonly service: PaymentAccountService, private readonly exportService: ExportService) {}
 
   @Get()
-  findAll(@Query('customerId') customerId?: string) {
-    return this.service.findAll(customerId);
+  findAll(@Query('customerId') customerId?: string, @Req() req?: any) {
+    return this.service.findAll(customerId, req?.user);
   }
 
   @Get('match')

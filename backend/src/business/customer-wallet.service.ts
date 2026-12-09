@@ -34,6 +34,11 @@ export class CustomerWalletService {
     this.assertPermission(context, 'FINANCE_WALLET_VIEW');
     const organizationIds = await this.scope.getOrganizationIds(context);
     if (query.organizationId && organizationIds && !organizationIds.includes(query.organizationId)) throw new ForbiddenException({ success: false, code: 'PERMISSION_DENIED', message: '无权访问该组织的钱包数据' });
+    const customerScope = await this.scope.customerScopeWhere(context);
+    const customerWhere: any = { ...customerScope };
+    if (query.keyword) {
+      customerWhere.OR = [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }];
+    }
     const rows = await this.prisma.customerWallet.findMany({
       where: {
         organizationId: query.organizationId ? query.organizationId : organizationIds ? { in: organizationIds } : undefined,
@@ -41,7 +46,7 @@ export class CustomerWalletService {
         unit: query.unit,
         walletType: query.walletType,
         status: query.status,
-        customer: query.keyword ? { OR: [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }] } : undefined,
+        customer: Object.keys(customerWhere).length > 0 ? customerWhere : undefined,
       },
       include: { customer: { select: { id: true, name: true, customerCode: true, agentId: true } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],

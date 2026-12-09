@@ -37,7 +37,7 @@ function fixture() {
     auditLog: { create: async () => undefined },
   };
   const prisma: any = { ...tx, $transaction: async (callback: any) => callback(tx) };
-  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [ids.organization], assertOrganizationAccess: async (id: string) => { if (id !== ids.organization) throw new Error('PERMISSION_DENIED'); } };
+  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [ids.organization], assertOrganizationAccess: async (id: string) => { if (id !== ids.organization) throw new Error('PERMISSION_DENIED'); }, customerScopeWhere: async () => ({}) };
   const cashflow: any = { createTransactionInTransaction: async (_tx: unknown, input: any) => { cashflowCalls.push(input); return { id: 'transaction-1', transactionNo: 'TX-1', accountId: input.accountId, businessType: input.businessType, businessNo: input.businessNo, changeAmount: input.changeAmount, balanceBefore: new Prisma.Decimal('0.00'), balanceAfter: new Prisma.Decimal('30000.00'), occurredAt: input.occurredAt, operatorId: input.operatorId, remark: input.remark }; } };
   const wallet: any = { applyReceivePostingInTransaction: async () => ({ idempotent: false, transaction: { transactionNo: 'CWTX-1' } }) };
   return { service: new ReceivingService(prisma, cashflow, scope, wallet), banks, receives, receiveDetails, invoiceTasks, cashflowCalls };

@@ -7,10 +7,11 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { NotificationService } from '../notification/notification.service';
 import { NotificationType, NotificationStatus } from '@prisma/client';
+import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
 export class CustomerContractService {
-  constructor(private prisma: PrismaService, private notificationService: NotificationService) {}
+  constructor(private prisma: PrismaService, private notificationService: NotificationService, private readonly scope: AccessScopeService) {}
 
   /**
    * 自动更新合同到期状态
@@ -100,7 +101,7 @@ export class CustomerContractService {
     }
   }
 
-  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, keyword?: string, departmentId?: string) {
+  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, keyword?: string, context?: AccessContext) {
     // 查询前自动更新到期状态
     await this.updateExpiryStatuses();
     // 异步触发到期通知（不阻塞查询响应）
@@ -110,8 +111,11 @@ export class CustomerContractService {
     if (customerId) where.customerId = customerId;
     if (status) where.status = status;
     if (keyword) where.name = { contains: keyword };
-    // 部门数据隔离：按客户的 departmentId 过滤
-    if (departmentId) where.customer = { departmentId };
+    // 部门数据隔离：按角色数据权限过滤客户
+    if (context) {
+      const customerScope = await this.scope.customerScopeWhere(context);
+      if (Object.keys(customerScope).length > 0) where.customer = customerScope;
+    }
     const [items, total] = await Promise.all([
       this.prisma.customerContract.findMany({
         where,

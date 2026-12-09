@@ -7,6 +7,51 @@ export interface AccessContext { sub: string; username: string; roles: string[];
 export class AccessScopeService {
   constructor(private readonly prisma: PrismaService) {}
   isSuperAdmin(context: AccessContext): boolean { return context.roles.includes('SUPER_ADMIN') || context.roles.includes('ADMIN'); }
+
+  /**
+   * 角色数据权限，取用户所有角色中最宽的一档：
+   * ALL > DEPARTMENT_AND_CHILDREN > DEPARTMENT > SELF
+   */
+  async getDataScope(context: AccessContext): Promise<'ALL' | 'DEPARTMENT_AND_CHILDREN' | 'DEPARTMENT' | 'SELF'> {
+    if (this.isSuperAdmin(context)) return 'ALL';
+    const roles = await this.prisma.role.findMany({
+      where: { userRoles: { some: { userId: context.sub } } },
+      select: { dataScope: true },
+    });
+    const scopes = roles.map((role) => role.dataScope);
+    if (scopes.includes('ALL')) return 'ALL';
+    if (scopes.includes('DEPARTMENT_AND_CHILDREN')) return 'DEPARTMENT_AND_CHILDREN';
+    if (scopes.includes('DEPARTMENT')) return 'DEPARTMENT';
+    return 'SELF';
+  }
+
+  /**
+   * 当前用户可见的部门 ID 集合。
+   * 返回 undefined 表示不限部门（全部数据）；返回空数组表示无可见部门。
+   */
+  async getDepartmentScopeIds(context: AccessContext): Promise<string[] | undefined> {
+    const scope = await this.getDataScope(context);
+    if (scope === 'ALL') return undefined;
+    if (!context.departmentId) return [];
+    if (scope !== 'DEPARTMENT_AND_CHILDREN') return [context.departmentId];
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      WITH RECURSIVE dept_scope AS (
+        SELECT id FROM departments WHERE id = ${context.departmentId}
+        UNION SELECT d.id FROM departments d JOIN dept_scope s ON d.parent_id = s.id
+      ) SELECT id FROM dept_scope
+    `;
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * 客户列表/单据列表的部门过滤条件，可直接展开进 Prisma where。
+   * SELF 目前与 DEPARTMENT 同口径：客户表只有 departmentId 归属，没有负责人字段。
+   */
+  async customerScopeWhere(context: AccessContext): Promise<Record<string, any>> {
+    const departmentIds = await this.getDepartmentScopeIds(context);
+    if (departmentIds === undefined) return {};
+    return { departmentId: { in: departmentIds } };
+  }
   canViewCustomerRebatePolicy(context: AccessContext): boolean { return this.isSuperAdmin(context) || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REBATE_VIEW'); }
   canEditCustomerRebatePolicy(context: AccessContext): boolean { return this.isSuperAdmin(context) || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REBATE_POLICY_EDIT'); }
   canFinance(context: AccessContext): boolean { return this.isSuperAdmin(context) || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REBATE_CONFIRM'); }

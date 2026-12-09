@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
 import {
-  Card, Table, Button, Tag, Space, Modal, Form, Input,
+  Card, Table, Button, Tag, Space, Modal, Form, Input, Select,
   message, Descriptions, Row, Col
 } from 'antd';
 import { PlusOutlined, ReloadOutlined, EyeOutlined, DownloadOutlined, UserOutlined } from '@ant-design/icons';
@@ -31,6 +31,25 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
   const [salesEditTarget, setSalesEditTarget] = useState<any>(null);
   const [form] = Form.useForm();
   const [salesForm] = Form.useForm();
+  const [departments, setDepartments] = useState<any[]>([]);
+
+  useEffect(() => {
+    apiRequest('/departments?tree=true', token, {})
+      .then((res) => setDepartments(res || []))
+      .catch(() => setDepartments([]));
+  }, [token]);
+
+  const departmentOptions = (() => {
+    const options: { label: string; value: string }[] = [];
+    const walk = (items: any[], prefix = '') => {
+      items.forEach((item) => {
+        options.push({ label: `${prefix}${item.name}`, value: item.id });
+        if (item.children?.length) walk(item.children, `${prefix}　`);
+      });
+    };
+    walk(departments);
+    return options;
+  })();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -84,6 +103,7 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
     { title: '联系人', dataIndex: 'contact', key: 'contact', width: 120, render: (v: string) => v || '-' },
     { title: '联系电话', dataIndex: 'phone', key: 'phone', width: 140, render: (v: string) => v || '-' },
     { title: '销售姓名', dataIndex: 'salesPerson', key: 'salesPerson', width: 120, render: (v?: string) => v || '-' },
+    { title: '归属部门', dataIndex: ['department', 'name'], key: 'department', width: 140, render: (v?: string) => v || '-' },
     { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (v: string) => <Tag color={v === 'ACTIVE' ? 'green' : 'default'}>{v === 'ACTIVE' ? '正常' : '停用'}</Tag> },
     { title: '备注', dataIndex: 'remark', key: 'remark', render: (v: string) => v || '-' },
     {
@@ -144,6 +164,9 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
           <Form.Item name="salesPerson" label="销售姓名" rules={[{ max: 50, message: '最多50个字符' }]}>
             <Input placeholder="负责销售姓名（选填）" />
           </Form.Item>
+          <Form.Item name="departmentId" label="归属部门">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="选择客户归属部门（决定数据权限可见范围）" options={departmentOptions} />
+          </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="contact" label="联系人" rules={[{ max: 100, message: '最多100个字符' }]}>
@@ -173,6 +196,7 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
             <Descriptions.Item label="客户名称">{currentCustomer.name}</Descriptions.Item>
             <Descriptions.Item label="全称" span={2}>{currentCustomer.fullName || '-'}</Descriptions.Item>
             <Descriptions.Item label="销售姓名">{currentCustomer.salesPerson || '-'}</Descriptions.Item>
+            <Descriptions.Item label="归属部门">{currentCustomer.department?.name || '-'}</Descriptions.Item>
             <Descriptions.Item label="联系人">{currentCustomer.contact || '-'}</Descriptions.Item>
             <Descriptions.Item label="联系电话">{currentCustomer.phone || '-'}</Descriptions.Item>
             <Descriptions.Item label="状态">

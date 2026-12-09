@@ -111,11 +111,11 @@ export class ReceivingService {
   async listReceiveRecords(query: ReceiveRecordQueryDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_RECEIVE_VIEW');
     const organizationIds = await this.scope.getOrganizationIds(context);
-    const isAdmin = this.scope.isSuperAdmin(context);
     const where: Prisma.ReceiveRecordWhereInput = { organizationId: organizationIds ? { in: organizationIds } : undefined, customerId: query.customerId, bankTransactionId: query.bankTransactionId, accountId: query.accountId, status: query.status, receiveNo: query.receiveNo, receivedAt: { gte: query.startDate ? new Date(query.startDate) : undefined, lt: query.endDate ? new Date(query.endDate) : undefined } };
-    // 部门数据隔离：非管理员且有部门归属时，按客户的 departmentId 过滤
-    if (!isAdmin && context.departmentId) {
-      (where as any).customer = { departmentId: context.departmentId };
+    // 部门数据隔离：按角色数据权限（全部/本部门及下级/本部门）过滤客户
+    const customerScope = await this.scope.customerScopeWhere(context);
+    if (Object.keys(customerScope).length > 0) {
+      (where as any).customer = customerScope;
     }
     const [items, total] = await this.prisma.$transaction([
       this.prisma.receiveRecord.findMany({ where, include: { customer: { select: { id: true, name: true, customerCode: true, salesPerson: true } }, bankTransaction: { select: { id: true, transactionNo: true, counterpartyName: true } }, purchaseOrder: { select: { id: true, orderNo: true } }, account: { select: { id: true, name: true, accountCode: true } }, creator: { select: { id: true, displayName: true } }, confirmer: { select: { id: true, displayName: true } }, details: { orderBy: { createdAt: 'asc' } }, serviceFeeDetails: { orderBy: { createdAt: 'asc' }, include: { operator: { select: { id: true, displayName: true } } } } }, orderBy: [{ receivedAt: 'desc' }, { receiveNo: 'desc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),

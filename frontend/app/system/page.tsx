@@ -14,6 +14,7 @@ export default function SystemManagementPage() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [showPermModal, setShowPermModal] = useState(false);
   const [editingDept, setEditingDept] = useState<any>(null);
+  const [newDeptParent, setNewDeptParent] = useState<string>('');
   const [editingRole, setEditingRole] = useState<any>(null);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [selectedRolePerms, setSelectedRolePerms] = useState<string[]>([]);
@@ -164,13 +165,23 @@ export default function SystemManagementPage() {
     );
   };
 
+  const toggleMenuPerms = (perms: any[]) => {
+    const ids = perms.map((p) => p.id);
+    const allSelected = ids.every((id) => selectedRolePerms.includes(id));
+    setSelectedRolePerms((prev) =>
+      allSelected ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids]))
+    );
+  };
+
   const renderDeptTree = (items: any[], level = 0) => {
     return items.map((item) => (
       <div key={item.id}>
         <div className="sysmgmt-row" style={{ paddingLeft: `${level * 24 + 12}px` }}>
           <span className="flex-1 font-medium">{item.name}</span>
           <span className="sysmgmt-code">{item.code}</span>
-          <button className="sysmgmt-btn link" onClick={() => { setEditingDept(item); setShowDeptModal(true); }}>编辑</button>
+          <span className="text-xs text-gray-500">用户 {item._count?.users || 0} / 客户 {item._count?.customers || 0}</span>
+          <button className="sysmgmt-btn link" onClick={() => { setEditingDept(null); setNewDeptParent(item.id); setShowDeptModal(true); }}>+ 子部门</button>
+          <button className="sysmgmt-btn link" onClick={() => { setNewDeptParent(''); setEditingDept(item); setShowDeptModal(true); }}>编辑</button>
           <button className="sysmgmt-btn link danger" onClick={() => deleteDepartment(item.id)}>删除</button>
         </div>
         {item.children?.length > 0 && renderDeptTree(item.children, level + 1)}
@@ -198,7 +209,7 @@ export default function SystemManagementPage() {
         <div className="sysmgmt-panel">
           <div className="sysmgmt-panel-head">
             <h2 className="sysmgmt-panel-title">部门列表</h2>
-            <button className="sysmgmt-btn primary" onClick={() => { setEditingDept(null); setShowDeptModal(true); }}>
+            <button className="sysmgmt-btn primary" onClick={() => { setEditingDept(null); setNewDeptParent(''); setShowDeptModal(true); }}>
               + 新增部门
             </button>
           </div>
@@ -239,7 +250,7 @@ export default function SystemManagementPage() {
                 <tr key={role.id}>
                   <td className="py-3 px-4">{role.code}</td>
                   <td className="py-3 px-4">{role.name}</td>
-                  <td className="py-3 px-4">{role.dataScope === 'ALL' ? '全部' : role.dataScope === 'DEPARTMENT' ? '本部门' : '仅本人'}</td>
+                  <td className="py-3 px-4">{role.dataScope === 'ALL' ? '全部' : role.dataScope === 'DEPARTMENT_AND_CHILDREN' ? '本部门及下级' : role.dataScope === 'DEPARTMENT' ? '本部门' : '仅本人'}</td>
                   <td className="py-3 px-4">{role._count?.userRoles || 0}</td>
                   <td className="py-3 px-4">
                     <button className="sysmgmt-btn link" onClick={() => openPermModal(role)}>配置权限</button>
@@ -296,8 +307,8 @@ export default function SystemManagementPage() {
 
       {/* 部门弹窗 */}
       {showDeptModal && (
-        <Modal title={editingDept ? '编辑部门' : '新增部门'} onClose={() => setShowDeptModal(false)}>
-          <DepartmentForm initial={editingDept} departments={departments} onSubmit={saveDepartment} onCancel={() => setShowDeptModal(false)} />
+        <Modal title={editingDept ? '编辑部门' : '新增部门'} onClose={() => { setShowDeptModal(false); setNewDeptParent(''); }}>
+          <DepartmentForm initial={editingDept || (newDeptParent ? { parentId: newDeptParent } : null)} departments={departments} onSubmit={saveDepartment} onCancel={() => { setShowDeptModal(false); setNewDeptParent(''); }} />
         </Modal>
       )}
 
@@ -321,7 +332,12 @@ export default function SystemManagementPage() {
           <div className="max-h-96 overflow-y-auto">
             {Object.entries(permissions).map(([menu, perms]: [string, any]) => (
               <div key={menu} className="sysmgmt-permgroup">
-                <div className="sysmgmt-permgroup-title">{menu}</div>
+                <div className="sysmgmt-permgroup-title flex items-center justify-between">
+                  <span>{menu}</span>
+                  <button type="button" className="sysmgmt-btn link" onClick={() => toggleMenuPerms(perms)}>
+                    {perms.every((p: any) => selectedRolePerms.includes(p.id)) ? '取消全选' : '全选'}
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {perms.map((p: any) => (
                     <label key={p.id} className="flex items-center gap-1 cursor-pointer">
@@ -403,9 +419,11 @@ function RoleForm({ initial, onSubmit, onCancel }: any) {
           <label className="block text-sm font-medium mb-1">数据权限</label>
           <select className="w-full border rounded-lg px-3 py-2" value={form.dataScope} onChange={(e) => setForm({ ...form, dataScope: e.target.value })}>
             <option value="ALL">全部数据</option>
+            <option value="DEPARTMENT_AND_CHILDREN">本部门及下级数据</option>
             <option value="DEPARTMENT">本部门数据</option>
             <option value="SELF">仅本人数据</option>
           </select>
+          <p className="text-xs text-gray-500 mt-1">多个角色时取最宽的一档；“仅本人”目前按本部门口径执行（客户表暂无负责人字段）。</p>
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">描述</label>
