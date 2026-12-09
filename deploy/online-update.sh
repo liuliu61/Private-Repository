@@ -45,7 +45,23 @@ BE_PORT="${BE_PORT:-3001}"
 FE_PORT="${FRONTEND_PORT:-3004}"
 
 step "1/7 拉取最新代码"
-git pull --ff-only origin "$BRANCH" || die "git pull 失败：服务器上有未提交改动或网络不通。确认可丢弃本地改动后执行：git fetch origin && git reset --hard origin/$BRANCH"
+# GitHub 链路在部分机房会间歇性断流（Failure when receiving data from the peer）。
+# 这里固定 HTTP/1.1 + 低速超时，并做 3 次退避重试，避免一次网络抖动打断整次上线。
+pull_code() {
+  git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+      pull --ff-only origin "$BRANCH"
+}
+PULL_OK=0
+for i in 1 2 3; do
+  if pull_code; then PULL_OK=1; break; fi
+  if [ "$i" -lt 3 ]; then
+    warn "第 $i 次拉取失败，$((i * 5)) 秒后重试（共 3 次）"
+    sleep $((i * 5))
+  fi
+done
+if [ "$PULL_OK" != "1" ]; then
+  die "git pull 连续 3 次失败：先确认服务器能访问 GitHub（curl -I https://github.com），再检查是否有未提交改动（git status）。确认可丢弃本地改动后执行：git fetch origin && git reset --hard origin/$BRANCH"
+fi
 ok "代码已更新到 $(git rev-parse --short HEAD)"
 
 step "2/7 备份数据库"
