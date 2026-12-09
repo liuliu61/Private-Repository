@@ -25,7 +25,7 @@ export default function CustomerPortalPage() {
   const [activeWallet, setActiveWallet] = useState<string>('');
   const [accountTx, setAccountTx] = useState<any[]>([]);
   const [rechargeOpen, setRechargeOpen] = useState(false);
-  const [rechargeAccounts, setRechargeAccounts] = useState<any>({ public: null, private: null });
+  const [rechargeCards, setRechargeCards] = useState<any[]>([]);
   const [accountTxAccount, setAccountTxAccount] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -103,7 +103,7 @@ async function submitRefund(values: any) {
   async function loadRechargeAccounts() {
   try {
     const d = await fetchJson(token!, '/portal/c/recharge-accounts');
-    setRechargeAccounts(d || { public: null, private: null });
+    setRechargeCards(Array.isArray(d) ? d : []);
   } catch { /* ignore */ }
 }
 
@@ -274,30 +274,29 @@ async function loadWalletTx(t: string, walletId: string) {
           <Typography.Text type="secondary">如需充值，请联系您的销售顾问获取帮助</Typography.Text>
         </div>
         <Row gutter={[16, 16]}>
-          <Col xs={24} md={12}>
-            <Card title="对公账户" size="small" extra={<Tag color="blue">对公</Tag>}>
-              {rechargeAccounts?.public ? (
-                <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                  <div>户名：{rechargeAccounts.public.accountName || '—'}</div>
-                  <div>开户行：{rechargeAccounts.public.bankName || '—'}</div>
-                  <div>账号：{rechargeAccounts.public.accountNo || '—'}</div>
-                  {rechargeAccounts.public.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{rechargeAccounts.public.remark}</div>}
-                </Space>
-              ) : <Typography.Text type="secondary">暂未配置</Typography.Text>}
-            </Card>
-          </Col>
-          <Col xs={24} md={12}>
-            <Card title="对私账户" size="small" extra={<Tag color="green">对私</Tag>}>
-              {rechargeAccounts?.private ? (
-                <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                  <div>户名：{rechargeAccounts.private.accountName || '—'}</div>
-                  <div>开户行：{rechargeAccounts.private.bankName || '—'}</div>
-                  <div>账号：{rechargeAccounts.private.accountNo || '—'}</div>
-                  {rechargeAccounts.private.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{rechargeAccounts.private.remark}</div>}
-                </Space>
-              ) : <Typography.Text type="secondary">暂未配置</Typography.Text>}
-            </Card>
-          </Col>
+          {(['PUBLIC', 'PRIVATE'] as const).map((type) => {
+            const cards = rechargeCards.filter((c) => c.configType === type);
+            return (
+              <Col xs={24} md={12} key={type}>
+                <Card title={type === 'PUBLIC' ? '对公账户' : '对私账户'} size="small"
+                  extra={<Tag color={type === 'PUBLIC' ? 'blue' : 'green'}>{type === 'PUBLIC' ? '对公' : '对私'}</Tag>}>
+                  {cards.length === 0 ? <Typography.Text type="secondary">暂未配置</Typography.Text> : (
+                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                      {cards.map((card: any, i: number) => (
+                        <div key={card.id || i} style={{ paddingBottom: 10, borderBottom: i < cards.length - 1 ? '1px dashed rgba(255,255,255,0.12)' : 'none' }}>
+                          {card.cardLabel && <div style={{ fontWeight: 600, marginBottom: 2 }}>{card.cardLabel}</div>}
+                          <div>户名：{card.accountName || '—'}</div>
+                          <div>开户行：{card.bankName || '—'}</div>
+                          <div>账号：{card.accountNo || '—'}</div>
+                          {card.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{card.remark}</div>}
+                        </div>
+                      ))}
+                    </Space>
+                  )}
+                </Card>
+              </Col>
+            );
+          })}
         </Row>
       </Modal>
 

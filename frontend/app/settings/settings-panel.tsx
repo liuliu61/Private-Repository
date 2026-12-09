@@ -3,10 +3,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../utils/api';
 import {
-  Card, Table, Button, Tag, Space, Modal, Form, Input, Select,
+  Card, Table, Button, Tag, Space, Modal, Form, Input, Select, Popconfirm,
   message, Descriptions, Row, Col, Divider, Avatar, Typography
 } from 'antd';
-import { ReloadOutlined, PlusOutlined, SaveOutlined, UserOutlined } from '@ant-design/icons';
+import { ReloadOutlined, PlusOutlined, SaveOutlined, UserOutlined, DeleteOutlined, TeamOutlined, EditOutlined } from '@ant-design/icons';
 
 interface SettingsPanelProps {
   token: string;
@@ -19,9 +19,16 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'org' | 'password' | 'about' | 'recharge'>('org');
   const [rcLoading, setRcLoading] = useState(false);
-  const [rcSaving, setRcSaving] = useState(false);
-  const [rechargePub, setRechargePub] = useState<any>({ accountName: '', bankName: '', accountNo: '', remark: '' });
-  const [rechargePrv, setRechargePrv] = useState<any>({ accountName: '', bankName: '', accountNo: '', remark: '' });
+  const [rechargeCards, setRechargeCards] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [editingCard, setEditingCard] = useState<any>(null);
+  const [cardSaving, setCardSaving] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assigningCard, setAssigningCard] = useState<any>(null);
+  const [assignIds, setAssignIds] = useState<string[]>([]);
+  const [assignSaving, setAssignSaving] = useState(false);
+  const [cardForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
   const [pwdLoading, setPwdLoading] = useState(false);
   const [orgForm] = Form.useForm();
@@ -75,25 +82,111 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
   };
 
   const fetchRechargeAccounts = useCallback(async () => {
+    setRcLoading(true);
     try {
       const data = await apiRequest('/portal/admin/recharge-accounts', token, {});
-      setRechargePub(data?.public || { accountName: '', bankName: '', accountNo: '', remark: '' });
-      setRechargePrv(data?.private || { accountName: '', bankName: '', accountNo: '', remark: '' });
-    } catch (e: any) { onError(e.message); }
+      setRechargeCards(Array.isArray(data) ? data : []);
+    } catch (e: any) { onError(e.message); } finally { setRcLoading(false); }
   }, [token, onError]);
 
-  useEffect(() => { if (activeTab === 'recharge') fetchRechargeAccounts(); }, [activeTab, fetchRechargeAccounts]);
-
-  const handleSaveRecharge = async () => {
-    setRcSaving(true);
+  const fetchCustomers = useCallback(async () => {
     try {
-      await apiRequest('/portal/admin/recharge-accounts', token, {
-        method: 'PUT',
-        body: JSON.stringify({ public: rechargePub, private: rechargePrv }),
-      });
-      message.success('收款账户配置已保存');
-    } catch (e: any) { onError(e.message); } finally { setRcSaving(false); }
+      const data = await apiRequest('/customers', token, {});
+      setCustomers(Array.isArray(data) ? data : data.items || []);
+    } catch { /* 客户列表失败不阻塞银行卡配置 */ }
+  }, [token]);
+
+  useEffect(() => {
+    if (activeTab !== 'recharge') return;
+    fetchRechargeAccounts();
+    fetchCustomers();
+  }, [activeTab, fetchRechargeAccounts, fetchCustomers]);
+
+  const openCardModal = (card?: any) => {
+    setEditingCard(card || null);
+    cardForm.setFieldsValue(card ? {
+      configType: card.configType,
+      cardLabel: card.cardLabel || '',
+      accountName: card.accountName || '',
+      bankName: card.bankName || '',
+      accountNo: card.accountNo || '',
+      remark: card.remark || '',
+      status: card.status || 'ENABLED',
+      sortOrder: card.sortOrder ?? 0,
+    } : {
+      configType: 'PUBLIC', cardLabel: '', accountName: '', bankName: '', accountNo: '', remark: '', status: 'ENABLED', sortOrder: 0,
+    });
+    setCardModalOpen(true);
   };
+
+  const handleSaveCard = async () => {
+    const values = await cardForm.validateFields();
+    setCardSaving(true);
+    try {
+      if (editingCard) {
+        await apiRequest(`/portal/admin/recharge-accounts/${editingCard.id}`, token, { method: 'PUT', body: JSON.stringify(values) });
+        message.success('银行卡已更新');
+      } else {
+        await apiRequest('/portal/admin/recharge-accounts', token, { method: 'POST', body: JSON.stringify(values) });
+        message.success('银行卡已添加');
+      }
+      setCardModalOpen(false);
+      fetchRechargeAccounts();
+    } catch (e: any) { onError(e.message); } finally { setCardSaving(false); }
+  };
+
+  const handleDeleteCard = async (card: any) => {
+    try {
+      await apiRequest(`/portal/admin/recharge-accounts/${card.id}`, token, { method: 'DELETE' });
+      message.success('已删除');
+      fetchRechargeAccounts();
+    } catch (e: any) { onError(e.message); }
+  };
+
+  const openAssign = (card: any) => {
+    setAssigningCard(card);
+    setAssignIds((card.customers || []).map((c: any) => c.id));
+    setAssignOpen(true);
+  };
+
+  const handleAssign = async () => {
+    if (!assigningCard) return;
+    setAssignSaving(true);
+    try {
+      await apiRequest(`/portal/admin/recharge-accounts/${assigningCard.id}/customers`, token, {
+        method: 'PUT',
+        body: JSON.stringify({ customerIds: assignIds }),
+      });
+      message.success(assignIds.length ? '已分配客户' : '已设为公共卡');
+      setAssignOpen(false);
+      fetchRechargeAccounts();
+    } catch (e: any) { onError(e.message); } finally { setAssignSaving(false); }
+  };
+
+  const cardColumns = [
+    { title: '卡名称', dataIndex: 'cardLabel', key: 'cardLabel', width: 150, render: (v: string) => v || '-' },
+    { title: '类型', dataIndex: 'configType', key: 'configType', width: 80,
+      render: (v: string) => <Tag color={v === 'PUBLIC' ? 'blue' : 'green'}>{v === 'PUBLIC' ? '对公' : '对私'}</Tag> },
+    { title: '户名', dataIndex: 'accountName', key: 'accountName', width: 160, render: (v: string) => v || '-' },
+    { title: '开户行', dataIndex: 'bankName', key: 'bankName', width: 180, render: (v: string) => v || '-' },
+    { title: '账号', dataIndex: 'accountNo', key: 'accountNo', width: 200, render: (v: string) => v || '-' },
+    { title: '分配客户', key: 'customers', width: 220,
+      render: (_: any, r: any) => (r.customers?.length
+        ? <Space size={4} wrap>{r.customers.slice(0, 2).map((c: any) => <Tag key={c.id}>{c.name}</Tag>)}{r.customers.length > 2 && <Tag>+{r.customers.length - 2}</Tag>}</Space>
+        : <Tag color="purple">公共卡（全部客户）</Tag>) },
+    { title: '状态', dataIndex: 'status', key: 'status', width: 80,
+      render: (v: string) => <Tag color={v === 'DISABLED' ? 'default' : 'green'}>{v === 'DISABLED' ? '停用' : '启用'}</Tag> },
+    { title: '操作', key: 'action', width: 200,
+      render: (_: any, r: any) => (
+        <Space size={0}>
+          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openCardModal(r)}>编辑</Button>
+          <Button type="link" size="small" icon={<TeamOutlined />} onClick={() => openAssign(r)}>分配</Button>
+          <Popconfirm title="删除这张银行卡？" description="分配关系会一并删除，已提交的充值单不受影响。" onConfirm={() => handleDeleteCard(r)} okText="删除" cancelText="取消">
+            <Button type="link" size="small" danger icon={<DeleteOutlined />}>删除</Button>
+          </Popconfirm>
+        </Space>
+      ) },
+  ];
 
   const handleChangePassword = async (values: any) => {
     if (values.newPassword !== values.confirmPassword) {
@@ -187,34 +280,99 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
 
         {activeTab === 'recharge' && (
           <div>
-            <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-              配置客户钱包充值时展示的对公 / 对私收款账户，保存后 C 端（客户中心）钱包充值弹窗将展示给客户。
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+              维护收款银行卡并分配给客户。C 端客户点「钱包充值」时，只显示分配给自己的卡；未分配客户的卡作为公共卡对所有客户显示。
             </Typography.Paragraph>
-            <Row gutter={[24, 24]}>
-              <Col xs={24} lg={12}>
-                <Card title="对公账户" size="small" extra={<Tag color="blue">对公</Tag>}>
-                  <Space direction="vertical" size="small" style={{ width: '100%' }}>
-                    <Input placeholder="户名" value={rechargePub.accountName} onChange={(e) => setRechargePub({ ...rechargePub, accountName: e.target.value })} />
-                    <Input placeholder="开户行" value={rechargePub.bankName} onChange={(e) => setRechargePub({ ...rechargePub, bankName: e.target.value })} />
-                    <Input placeholder="账号" value={rechargePub.accountNo} onChange={(e) => setRechargePub({ ...rechargePub, accountNo: e.target.value })} />
-                    <Input placeholder="备注（选填）" value={rechargePub.remark} onChange={(e) => setRechargePub({ ...rechargePub, remark: e.target.value })} />
-                  </Space>
-                </Card>
-              </Col>
-              <Col xs={24} lg={12}>
-                <Card title="对私账户" size="small" extra={<Tag color="green">对私</Tag>}>
-                  <Space direction="vertical" size="small" style={{ width: '100%' }}>
-                    <Input placeholder="户名" value={rechargePrv.accountName} onChange={(e) => setRechargePrv({ ...rechargePrv, accountName: e.target.value })} />
-                    <Input placeholder="开户行" value={rechargePrv.bankName} onChange={(e) => setRechargePrv({ ...rechargePrv, bankName: e.target.value })} />
-                    <Input placeholder="账号" value={rechargePrv.accountNo} onChange={(e) => setRechargePrv({ ...rechargePrv, accountNo: e.target.value })} />
-                    <Input placeholder="备注（选填）" value={rechargePrv.remark} onChange={(e) => setRechargePrv({ ...rechargePrv, remark: e.target.value })} />
-                  </Space>
-                </Card>
-              </Col>
-            </Row>
-            <div style={{ marginTop: 16 }}>
-              <Button type="primary" icon={<SaveOutlined />} loading={rcSaving} onClick={handleSaveRecharge}>保存收款账户</Button>
+            <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => openCardModal()}>新增银行卡</Button>
+              <Button icon={<ReloadOutlined />} onClick={fetchRechargeAccounts} loading={rcLoading}>刷新</Button>
             </div>
+            <Table
+              rowKey="id"
+              dataSource={rechargeCards}
+              columns={cardColumns as any}
+              loading={rcLoading}
+              pagination={false}
+              scroll={{ x: 1200 }}
+              locale={{ emptyText: '还没有配置银行卡，点「新增银行卡」添加' }}
+            />
+
+            <Modal
+              title={editingCard ? '编辑银行卡' : '新增银行卡'}
+              open={cardModalOpen}
+              onCancel={() => setCardModalOpen(false)}
+              onOk={handleSaveCard}
+              confirmLoading={cardSaving}
+              okText="保存"
+              cancelText="取消"
+              destroyOnClose
+            >
+              <Form form={cardForm} layout="vertical" preserve={false}>
+                <Row gutter={12}>
+                  <Col span={12}>
+                    <Form.Item name="configType" label="类型" rules={[{ required: true, message: '请选择类型' }]}>
+                      <Select options={[{ value: 'PUBLIC', label: '对公' }, { value: 'PRIVATE', label: '对私' }]} />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item name="cardLabel" label="卡名称" tooltip="方便内部区分，如「招商银行-对公主卡」">
+                      <Input placeholder="如：招商银行-对公主卡" maxLength={60} />
+                    </Form.Item>
+                  </Col>
+                </Row>
+                <Form.Item name="accountName" label="户名">
+                  <Input placeholder="开户名称" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="bankName" label="开户行">
+                  <Input placeholder="如：招商银行大连分行营业部" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="accountNo" label="账号">
+                  <Input placeholder="银行卡号" maxLength={50} />
+                </Form.Item>
+                <Form.Item name="remark" label="备注">
+                  <Input placeholder="选填，会显示给客户" maxLength={200} />
+                </Form.Item>
+                <Row gutter={12}>
+                  <Col span={12}>
+                    <Form.Item name="status" label="状态">
+                      <Select options={[{ value: 'ENABLED', label: '启用' }, { value: 'DISABLED', label: '停用' }]} />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item name="sortOrder" label="排序" tooltip="数字越小越靠前">
+                      <Input type="number" placeholder="0" />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              </Form>
+            </Modal>
+
+            <Modal
+              title={`分配客户${assigningCard?.cardLabel ? ` · ${assigningCard.cardLabel}` : ''}`}
+              open={assignOpen}
+              onCancel={() => setAssignOpen(false)}
+              onOk={handleAssign}
+              confirmLoading={assignSaving}
+              okText="保存分配"
+              cancelText="取消"
+              destroyOnClose
+            >
+              <Typography.Paragraph type="secondary">
+                选中客户后，这张卡只对这些客户显示；一个客户可以同时看到多张卡。不选任何客户即为公共卡。
+              </Typography.Paragraph>
+              <Select
+                mode="multiple"
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="选择可见客户（不选=全部客户）"
+                value={assignIds}
+                onChange={(v) => setAssignIds(v)}
+                optionFilterProp="label"
+                showSearch
+                maxTagCount="responsive"
+                options={customers.map((c: any) => ({ value: c.id, label: `${c.name}${c.customerCode ? `（${c.customerCode}）` : ''}` }))}
+              />
+            </Modal>
           </div>
         )}
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PortalPayload, PortalService } from './portal.service';
 
@@ -56,20 +56,40 @@ export class PortalController {
 
   @UseGuards(JwtAuthGuard)
   @Get('c/recharge-accounts')
-  cRechargeAccounts() {
-    return this.service.cRechargeAccounts();
+  cRechargeAccounts(@Req() req: AuthenticatedRequest) {
+    return this.service.cRechargeAccounts(req.user!);
   }
+
+  // ==================== 管理端：多银行卡 + 客户分配 ====================
 
   @UseGuards(JwtAuthGuard)
   @Get('admin/recharge-accounts')
-  adminRechargeAccounts() {
-    return this.service.cRechargeAccounts();
+  adminRechargeAccounts(@Req() req: AuthenticatedRequest) {
+    return this.service.listRechargeAccounts(req.user!);
   }
 
   @UseGuards(JwtAuthGuard)
-  @Put('admin/recharge-accounts')
-  adminSaveRechargeAccounts(@Req() req: AuthenticatedRequest, @Body() dto: { public?: any; private?: any }) {
-    return this.service.adminSaveRechargeAccounts(req.user!, dto);
+  @Post('admin/recharge-accounts')
+  adminCreateRechargeAccount(@Req() req: AuthenticatedRequest, @Body() dto: any) {
+    return this.service.adminCreateRechargeAccount(req.user!, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put('admin/recharge-accounts/:id')
+  adminUpdateRechargeAccount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: any) {
+    return this.service.adminUpdateRechargeAccount(req.user!, id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('admin/recharge-accounts/:id')
+  adminDeleteRechargeAccount(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.service.adminDeleteRechargeAccount(req.user!, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put('admin/recharge-accounts/:id/customers')
+  adminAssignRechargeAccount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: { customerIds?: string[] }) {
+    return this.service.adminAssignRechargeAccount(req.user!, id, dto?.customerIds || []);
   }
 
   @UseGuards(JwtAuthGuard)

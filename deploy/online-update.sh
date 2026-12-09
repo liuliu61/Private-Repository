@@ -122,6 +122,7 @@ step "5/7 数据库结构补齐（users.theme_pref、customers.owner_id、depart
 (cd backend && node scripts/db-add-theme-pref.mjs) || die "users.theme_pref 变更失败，已中止（服务仍运行旧版本）"
 (cd backend && node scripts/db-add-customer-owner.mjs) || die "customers.owner_id 变更失败，已中止（服务仍运行旧版本）"
 (cd backend && node scripts/db-add-department-manager.mjs) || die "departments.manager_id 变更失败，已中止（服务仍运行旧版本）"
+(cd backend && node scripts/db-add-recharge-cards.mjs) || die "recharge_account_configs 多卡结构变更失败，已中止（服务仍运行旧版本）"
 ok "数据库结构已就绪"
 
 step "6/7 构建前后端"

@@ -825,49 +825,128 @@ export class PortalService {
     };
   }
 
-  /** 读取对公/对私充值收款账户（C 端与管理员共用） */
-  async cRechargeAccounts() {
-    const rows = await this.prisma.$queryRaw<any[]>`
-      SELECT config_type as configType, account_name as accountName, bank_name as bankName,
-             account_no as accountNo, remark
-      FROM recharge_account_configs
-    `;
-    const res: any = { public: null, private: null };
-    for (const r of rows || []) {
-      if (r.configType === 'PUBLIC') res.public = r;
-      if (r.configType === 'PRIVATE') res.private = r;
-    }
-    return res;
-  }
-
-  /** 保存对公/对私充值收款账户（管理员） */
-  async adminSaveRechargeAccounts(adminPayload: any, dto: { public?: any; private?: any }) {
-    if (!adminPayload.roles?.includes('SUPER_ADMIN') && !adminPayload.permissions?.includes('SYSTEM_MANAGE')) {
+  /** 权限：超管或系统管理 */
+  private assertRechargeAdmin(payload: any) {
+    if (!payload?.roles?.includes('SUPER_ADMIN') && !payload?.permissions?.includes('SYSTEM_MANAGE')) {
       throw new ForbiddenException('无权限配置收款账户');
     }
-    const rows: { configType: 'PUBLIC' | 'PRIVATE'; accountName?: string; bankName?: string; accountNo?: string; remark?: string }[] = [];
-    if (dto.public) rows.push({ configType: 'PUBLIC', ...dto.public });
-    if (dto.private) rows.push({ configType: 'PRIVATE', ...dto.private });
-    if (rows.length === 0) throw new BadRequestException('请填写至少一个账户');
-    for (const r of rows) {
-      // 用 Prisma upsert，避免数据库方言差异（MySQL 的 ON DUPLICATE KEY / PG 的 ON CONFLICT）
-      const data = {
-        accountName: r.accountName ?? null,
-        bankName: r.bankName ?? null,
-        accountNo: r.accountNo ?? null,
-        remark: r.remark ?? null,
-        updatedBy: adminPayload.userId ?? null,
-      };
-      const existing = await this.prisma.rechargeAccountConfig.findFirst({ where: { configType: r.configType } });
-      if (existing) {
-        await this.prisma.rechargeAccountConfig.update({ where: { id: existing.id }, data });
-      } else {
-        await this.prisma.rechargeAccountConfig.create({ data: { configType: r.configType, ...data } });
-      }
-    }
+  }
+
+  /** 管理员：全部银行卡（含已分配客户） */
+  async listRechargeAccounts(payload: any) {
+    this.assertRechargeAdmin(payload);
+    const rows = await this.prisma.rechargeAccountConfig.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: { customers: { include: { customer: { select: { id: true, name: true } } } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      configType: r.configType,
+      cardLabel: r.cardLabel,
+      accountName: r.accountName,
+      bankName: r.bankName,
+      accountNo: r.accountNo,
+      remark: r.remark,
+      status: r.status,
+      sortOrder: r.sortOrder,
+      customers: (r.customers || []).map((c) => ({ id: c.customer.id, name: c.customer.name })),
+    }));
+  }
+
+  /**
+   * C 端：当前客户可见的银行卡。
+   * 未分配任何客户的卡视为公共卡，所有客户可见；已分配的只对对应客户可见。
+   */
+  async cRechargeAccounts(payload?: PortalPayload) {
+    const customerId = payload?.customerId;
+    const rows = await this.prisma.rechargeAccountConfig.findMany({
+      where: {
+        status: 'ENABLED',
+        ...(customerId
+          ? { OR: [{ customers: { none: {} } }, { customers: { some: { customerId } } }] }
+          : { customers: { none: {} } }),
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      configType: r.configType,
+      cardLabel: r.cardLabel,
+      accountName: r.accountName,
+      bankName: r.bankName,
+      accountNo: r.accountNo,
+      remark: r.remark,
+    }));
+  }
+
+  /** 管理员：新增银行卡 */
+  async adminCreateRechargeAccount(payload: any, dto: any) {
+    this.assertRechargeAdmin(payload);
+    const configType = dto?.configType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
+    const created = await this.prisma.rechargeAccountConfig.create({
+      data: {
+        configType,
+        cardLabel: dto?.cardLabel?.trim() || null,
+        accountName: dto?.accountName?.trim() || null,
+        bankName: dto?.bankName?.trim() || null,
+        accountNo: dto?.accountNo?.trim() || null,
+        remark: dto?.remark?.trim() || null,
+        status: dto?.status === 'DISABLED' ? 'DISABLED' : 'ENABLED',
+        sortOrder: Number.isFinite(Number(dto?.sortOrder)) ? Number(dto.sortOrder) : 0,
+        updatedBy: payload?.userId || payload?.sub || null,
+      },
+    });
+    return { success: true, id: created.id };
+  }
+
+  /** 管理员：编辑银行卡（不改分配关系） */
+  async adminUpdateRechargeAccount(payload: any, id: string, dto: any) {
+    this.assertRechargeAdmin(payload);
+    const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('银行卡不存在');
+    await this.prisma.rechargeAccountConfig.update({
+      where: { id },
+      data: {
+        ...(dto?.configType ? { configType: dto.configType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE' } : {}),
+        ...(dto?.cardLabel !== undefined ? { cardLabel: dto.cardLabel?.trim() || null } : {}),
+        ...(dto?.accountName !== undefined ? { accountName: dto.accountName?.trim() || null } : {}),
+        ...(dto?.bankName !== undefined ? { bankName: dto.bankName?.trim() || null } : {}),
+        ...(dto?.accountNo !== undefined ? { accountNo: dto.accountNo?.trim() || null } : {}),
+        ...(dto?.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
+        ...(dto?.status ? { status: dto.status === 'DISABLED' ? 'DISABLED' : 'ENABLED' } : {}),
+        ...(dto?.sortOrder !== undefined && Number.isFinite(Number(dto.sortOrder)) ? { sortOrder: Number(dto.sortOrder) } : {}),
+        updatedBy: payload?.userId || payload?.sub || null,
+      },
+    });
     return { success: true };
   }
 
+  /** 管理员：删除银行卡（分配关系级联删除） */
+  async adminDeleteRechargeAccount(payload: any, id: string) {
+    this.assertRechargeAdmin(payload);
+    const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('银行卡不存在');
+    await this.prisma.rechargeAccountConfig.delete({ where: { id } });
+    return { success: true };
+  }
+
+  /** 管理员：把银行卡分配给若干客户；传空数组表示改为公共卡 */
+  async adminAssignRechargeAccount(payload: any, id: string, customerIds: string[]) {
+    this.assertRechargeAdmin(payload);
+    const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('银行卡不存在');
+    const ids = Array.from(new Set((customerIds || []).filter(Boolean)));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.rechargeAccountCustomer.deleteMany({ where: { accountId: id } });
+      if (ids.length > 0) {
+        await tx.rechargeAccountCustomer.createMany({
+          data: ids.map((customerId) => ({ accountId: id, customerId })),
+          skipDuplicates: true,
+        });
+      }
+    });
+    return { success: true, count: ids.length };
+  }
 
   async bRejectRecharge(agentUserId: string, requestId: string, dto: { reason: string }) {
     const agent = await this.prisma.agentUser.findUnique({ where: { id: agentUserId }, select: { username: true, displayName: true } });
