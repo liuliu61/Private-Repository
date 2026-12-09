@@ -512,6 +512,9 @@ h1 {
 /* ============ 内容 ============ */
 .admin-content { padding: 28px; color: var(--text-1); }
 
+/* 工作台：多个 Row 纵向堆叠时，antd 的 vertical gutter 不跨 Row 生效，单独补行间距 */
+.dashboard-grid { margin-top: 16px; }
+
 .page-heading {
   display: flex;
   align-items: flex-start;
