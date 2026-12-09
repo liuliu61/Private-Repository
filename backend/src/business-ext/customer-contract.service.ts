@@ -207,25 +207,27 @@ export class CustomerContractService {
     });
   }
 
-  async approve(id: string, userId: string, dto: ApproveContractDto) {
-    const contract = await this.prisma.customerContract.findUnique({ where: { id } });
+  async approve(id: string, context: AccessContext, dto: ApproveContractDto) {
+    const contract = await this.prisma.customerContract.findUnique({ where: { id }, include: { customer: { select: { departmentId: true } } } });
     if (!contract) throw new NotFoundException('合同不存在');
     if (contract.status !== 'PENDING_APPROVAL') throw new BadRequestException('只有待审批状态可以审批');
+    await this.scope.assertCanApproveCustomer(contract.customerId, context, 'contracts:approve');
     return this.prisma.customerContract.update({
       where: { id },
       data: {
         status: 'ACTIVE',
-        approvedBy: userId,
+        approvedBy: context.sub,
         approvedAt: new Date(),
         remark: dto.remark || contract.remark,
       },
     });
   }
 
-  async reject(id: string, userId: string, reason: string) {
-    const contract = await this.prisma.customerContract.findUnique({ where: { id } });
+  async reject(id: string, context: AccessContext, reason: string) {
+    const contract = await this.prisma.customerContract.findUnique({ where: { id }, include: { customer: { select: { departmentId: true } } } });
     if (!contract) throw new NotFoundException('合同不存在');
     if (contract.status !== 'PENDING_APPROVAL') throw new BadRequestException('只有待审批状态可以驳回');
+    await this.scope.assertCanApproveCustomer(contract.customerId, context, 'contracts:approve');
     return this.prisma.customerContract.update({
       where: { id },
       data: { status: 'DRAFT', remark: reason },

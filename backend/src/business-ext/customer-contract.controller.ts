@@ -66,12 +66,12 @@ export class CustomerContractController {
 
   @Post(':id/approve')
   approve(@Param('id') id: string, @Body() dto: ApproveContractDto, @Req() req: any) {
-    return this.contractService.approve(id, req.user?.userId || req.user?.id || req.user?.sub, dto);
+    return this.contractService.approve(id, req.user, dto);
   }
 
   @Post(':id/reject')
   reject(@Param('id') id: string, @Body() body: { reason: string }, @Req() req: any) {
-    return this.contractService.reject(id, req.user?.userId || req.user?.id || req.user?.sub, body.reason);
+    return this.contractService.reject(id, req.user, body.reason);
   }
 
   @Post(':id/terminate')

@@ -162,9 +162,9 @@ export class InvoiceService {
   }
 
   async approveApplication(id: string, dto: InvoiceReviewDto, context: AccessContext) {
-    this.assertPermission(context, 'FINANCE_INVOICE_CONFIRM');
     return this.prisma.$transaction(async (tx) => {
       const row = await this.lockInvoice(tx, id, context);
+      await this.scope.assertCanApproveCustomer(row.customerId, context, 'FINANCE_INVOICE_CONFIRM');
       if (row.status === InvoiceStatus.APPROVED) return { idempotent: true, invoice: this.view(row) };
       if (row.status !== InvoiceStatus.REVIEWING) throw new ConflictException('只有审核中的发票申请可以审核通过');
       const sources = await this.lockApplicationSources(tx, id, context);
@@ -176,11 +176,11 @@ export class InvoiceService {
   }
 
   async rejectApplication(id: string, dto: InvoiceReviewDto, context: AccessContext) {
-    this.assertPermission(context, 'FINANCE_INVOICE_CONFIRM');
     const reason = dto.rejectReason?.trim();
     if (!reason) throw new ConflictException('驳回原因不能为空');
     return this.prisma.$transaction(async (tx) => {
       const row = await this.lockInvoice(tx, id, context);
+      await this.scope.assertCanApproveCustomer(row.customerId, context, 'FINANCE_INVOICE_CONFIRM');
       if (row.status === InvoiceStatus.REJECTED) return { idempotent: true, invoice: this.view(row) };
       if (row.status !== InvoiceStatus.REVIEWING) throw new ConflictException('只有审核中的发票申请可以驳回');
       const sources = await this.lockApplicationSources(tx, id, context);

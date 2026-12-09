@@ -10,6 +10,7 @@ export class DepartmentService {
     const departments = await this.prisma.department.findMany({
       orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
       include: {
+        manager: { select: { id: true, displayName: true } },
         _count: { select: { users: true, customers: true, children: true } },
       },
     });
@@ -19,6 +20,7 @@ export class DepartmentService {
   async findTree() {
     const departments = await this.prisma.department.findMany({
       where: { status: 'ACTIVE' },
+      include: { manager: { select: { id: true, displayName: true } } },
       orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
     });
     const map = new Map();
@@ -57,6 +59,10 @@ export class DepartmentService {
       const parent = await this.prisma.department.findUnique({ where: { id: dto.parentId } });
       if (!parent) throw new BadRequestException('上级部门不存在');
     }
+    if (dto.managerId) {
+      const manager = await this.prisma.user.findUnique({ where: { id: dto.managerId }, select: { id: true } });
+      if (!manager) throw new BadRequestException('部门负责人不存在');
+    }
     return this.prisma.department.create({ data: dto });
   }
 
@@ -68,6 +74,10 @@ export class DepartmentService {
       if (exists) throw new BadRequestException('部门编码已存在');
     }
     if (dto.parentId === id) throw new BadRequestException('上级部门不能是自己');
+    if (dto.managerId) {
+      const manager = await this.prisma.user.findUnique({ where: { id: dto.managerId }, select: { id: true } });
+      if (!manager) throw new BadRequestException('部门负责人不存在');
+    }
     return this.prisma.department.update({ where: { id }, data: dto });
   }
 

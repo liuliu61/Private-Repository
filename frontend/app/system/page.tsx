@@ -29,6 +29,7 @@ export default function SystemManagementPage() {
     // 部门和角色是用户表单的下拉/勾选项，挂载时先加载，避免"用户管理"里角色区空白
     loadDepartments();
     loadRoles();
+    loadUsers();
   }, []);
 
   useEffect(() => {
@@ -179,6 +180,7 @@ export default function SystemManagementPage() {
         <div className="sysmgmt-row" style={{ paddingLeft: `${level * 24 + 12}px` }}>
           <span className="flex-1 font-medium">{item.name}</span>
           <span className="sysmgmt-code">{item.code}</span>
+          <span className="text-xs text-gray-500">负责人 {item.manager?.displayName || '未设置'}</span>
           <span className="text-xs text-gray-500">用户 {item._count?.users || 0} / 客户 {item._count?.customers || 0}</span>
           <button className="sysmgmt-btn link" onClick={() => { setEditingDept(null); setNewDeptParent(item.id); setShowDeptModal(true); }}>+ 子部门</button>
           <button className="sysmgmt-btn link" onClick={() => { setNewDeptParent(''); setEditingDept(item); setShowDeptModal(true); }}>编辑</button>
@@ -308,7 +310,7 @@ export default function SystemManagementPage() {
       {/* 部门弹窗 */}
       {showDeptModal && (
         <Modal title={editingDept ? '编辑部门' : '新增部门'} onClose={() => { setShowDeptModal(false); setNewDeptParent(''); }}>
-          <DepartmentForm initial={editingDept || (newDeptParent ? { parentId: newDeptParent } : null)} departments={departments} onSubmit={saveDepartment} onCancel={() => { setShowDeptModal(false); setNewDeptParent(''); }} />
+          <DepartmentForm initial={editingDept || (newDeptParent ? { parentId: newDeptParent } : null)} departments={departments} users={users} onSubmit={saveDepartment} onCancel={() => { setShowDeptModal(false); setNewDeptParent(''); }} />
         </Modal>
       )}
 
@@ -369,10 +371,10 @@ function Modal({ title, children, onClose, wide }: any) {
   );
 }
 
-function DepartmentForm({ initial, departments, onSubmit, onCancel }: any) {
-  const [form, setForm] = useState({ name: '', code: '', parentId: '', sort: 0, remark: '', ...initial });
+function DepartmentForm({ initial, departments, users, onSubmit, onCancel }: any) {
+  const [form, setForm] = useState({ name: '', code: '', parentId: '', managerId: '', sort: 0, remark: '', ...initial });
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSubmit({ ...form, parentId: form.parentId || undefined }); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit({ ...form, parentId: form.parentId || undefined, managerId: form.managerId || undefined }); }}>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">部门名称 *</label>
@@ -388,6 +390,14 @@ function DepartmentForm({ initial, departments, onSubmit, onCancel }: any) {
             <option value="">无（顶级部门）</option>
             {departments.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium mb-1">部门负责人</label>
+          <select className="w-full border rounded-lg px-3 py-2" value={form.managerId || ''} onChange={(e) => setForm({ ...form, managerId: e.target.value })}>
+            <option value="">不设置</option>
+            {users.map((u: any) => <option key={u.id} value={u.id}>{u.displayName}（{u.username}）</option>)}
+          </select>
+          <p className="text-xs text-gray-500 mt-1">合同、发票审批默认由客户归属部门的负责人处理。</p>
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">备注</label>

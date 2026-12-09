@@ -16,6 +16,10 @@ export class CreateDepartmentDto {
   sort?: number;
 
   @IsOptional()
+  @IsUUID()
+  managerId?: string;
+
+  @IsOptional()
   @IsString()
   remark?: string;
 }
@@ -40,6 +44,10 @@ export class UpdateDepartmentDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @IsOptional()
+  @IsUUID()
+  managerId?: string;
 
   @IsOptional()
   @IsString()

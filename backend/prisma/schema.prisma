@@ -361,6 +361,7 @@ model User {
   refundExecutors Refund[] @relation("RefundExecutor")
   customerWalletTransactions CustomerWalletTransaction[] @relation("CustomerWalletTransactionOperator")
   ownedCustomers Customer[] @relation("CustomerOwner")
+  managedDepartments Department[] @relation("DepartmentManager")
   createdBankTransactions BankTransaction[] @relation("BankTransactionCreator")
   createdReceiveRecords ReceiveRecord[] @relation("ReceiveRecordCreator")
   confirmedReceiveRecords ReceiveRecord[] @relation("ReceiveRecordConfirmer")
@@ -2035,16 +2036,19 @@ model Department {
   parentId  String?     @map("parent_id") @db.VarChar(36)
   sort      Int         @default(0)
   status    String      @default("ACTIVE") @db.VarChar(20)
+  managerId String?     @map("manager_id") @db.VarChar(36)
   remark    String?     @db.VarChar(255)
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
   parent    Department? @relation("DepartmentParent", fields: [parentId], references: [id])
   children  Department[] @relation("DepartmentParent")
   users     User[]
+  manager   User?       @relation("DepartmentManager", fields: [managerId], references: [id])
   customers Customer[]
 
   @@index([parentId])
   @@index([status])
+  @@index([managerId])
   @@map("departments")
 }
 

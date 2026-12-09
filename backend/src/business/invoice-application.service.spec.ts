@@ -38,7 +38,7 @@ function fixture() {
     auditLog: { create: async () => undefined },
   };
   const prisma: any = { ...tx, $transaction: async (callback: any) => callback(tx) };
-  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [organizationId], assertOrganizationAccess: async (id: string) => { if (id !== organizationId) throw new Error('PERMISSION_DENIED'); } };
+  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [organizationId], assertOrganizationAccess: async (id: string) => { if (id !== organizationId) throw new Error('PERMISSION_DENIED'); }, customerScopeWhere: async () => ({}), assertCanApproveCustomer: async () => undefined };
   return { service: new InvoiceService(prisma, scope), rows, sources, items, receives };
 }
 

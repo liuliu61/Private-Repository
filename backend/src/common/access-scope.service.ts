@@ -74,6 +74,21 @@ export class AccessScopeService {
     if (rows.length === 0) throw new ForbiddenException('当前用户未分配可访问的组织范围');
     return rows.map((row) => row.id);
   }
+  /**
+   * 审批权限：管理员、具备指定审批权限的用户，或客户归属部门的负责人。
+   * 部门负责人只对自己的部门生效，避免跨部门审批。
+   */
+  async assertCanApproveCustomer(customerId: string, context: AccessContext, permissionCode?: string): Promise<void> {
+    if (this.isSuperAdmin(context)) return;
+    if (permissionCode && context.permissions.includes(permissionCode)) return;
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { departmentId: true } });
+    if (customer?.departmentId) {
+      const department = await this.prisma.department.findUnique({ where: { id: customer.departmentId }, select: { managerId: true } });
+      if (department?.managerId && department.managerId === context.sub) return;
+    }
+    throw new ForbiddenException('仅客户归属部门负责人或具备审批权限的用户可审批');
+  }
+
   /** 按客户 ID 校验是否在当前数据权限内，防止绕过列表直接访问详情 */
   async assertCustomerAccess(customerId: string, context: AccessContext): Promise<void> {
     const scopeWhere = await this.customerScopeWhere(context);
