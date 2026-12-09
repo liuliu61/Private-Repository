@@ -112,6 +112,14 @@ export class PromotionAccountService {
     this.assertPermission(context, 'PROMOTION_ACCOUNT_CREATE');
     const amount = toMoney(dto.amount, '充值金额');
     if (amount.lte(0)) throw new BadRequestException('充值金额必须大于 0');
+    // 钱包实际扣款 = 客户打款金额（到账金额 ÷ (1 + 客户返点%)），保留 2 位小数。
+    // 旧实现直接扣「充值金额」，返点不为 0 时会多扣，且 8928.5714 与余额 8928.57 比较会误判余额不足。
+    const rebateForDeduct = dto.customerRebate ? new Prisma.Decimal(dto.customerRebate) : new Prisma.Decimal(0);
+    const rawDeduct = dto.remitAmount
+      ? toMoney(dto.remitAmount, '打款金额')
+      : amount.div(new Prisma.Decimal(1).plus(rebateForDeduct.div(100)));
+    const deductAmount = rawDeduct.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    if (deductAmount.lte(0)) throw new BadRequestException('打款金额必须大于 0');
     const account = await this.prisma.promotionAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('推广账户不存在');
     if (account.status !== AccountStatus.ACTIVE) throw new BadRequestException('推广账户已停用，不能充值');
@@ -140,24 +148,24 @@ export class PromotionAccountService {
         const walletLocked = await tx.$queryRaw(Prisma.sql`SELECT id FROM customer_wallets WHERE id = ${dto.customerWalletId} FOR UPDATE`);
         if (!walletLocked || (walletLocked as any[]).length === 0) throw new NotFoundException('客户钱包不存在');
         const walletCurrent = await tx.customerWallet.findUnique({ where: { id: dto.customerWalletId } });
-        if (walletCurrent!.cashBalance.lt(amount)) throw new BadRequestException(`客户钱包余额不足，当前余额：${moneyToString(walletCurrent!.cashBalance)}`);
+        if (walletCurrent!.cashBalance.lt(deductAmount)) throw new BadRequestException(`客户钱包余额不足，当前余额：${moneyToString(walletCurrent!.cashBalance)}`);
         const walletBalanceBefore = walletCurrent!.cashBalance;
-        walletBalanceAfter = walletBalanceBefore.sub(amount);
+        walletBalanceAfter = walletBalanceBefore.sub(deductAmount);
         const fundType = dto.paymentNature === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
         // 创建客户钱包交易记录（扣款）
         const walletTxNo = 'WT' + Date.now() + randomUUID().slice(0, 6).toUpperCase();
         await tx.customerWalletTransaction.create({ data: {
           transactionNo: walletTxNo, walletId: dto.customerWalletId, unit: wallet.unit,
           businessType: 'PROMOTION_ACCOUNT_CREDIT' as any, businessNo: transactionNo,
-          changeAmount: amount.negated(), balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
+          changeAmount: deductAmount.negated(), balanceBefore: walletBalanceBefore, balanceAfter: walletBalanceAfter,
           fundType, operatorId: context.sub, remark: `推广账户充值扣款：${account.accountName}`,
         }});
         // 更新客户钱包余额，同时同步对公/对私分类余额
         const walletUpdate: any = { cashBalance: walletBalanceAfter };
         if (fundType === 'PUBLIC') {
-          walletUpdate.cashBalancePublic = toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+          walletUpdate.cashBalancePublic = toMoney(walletCurrent!.cashBalancePublic ?? 0, '对公余额').sub(deductAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
         } else {
-          walletUpdate.cashBalancePrivate = toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').sub(amount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+          walletUpdate.cashBalancePrivate = toMoney(walletCurrent!.cashBalancePrivate ?? 0, '对私余额').sub(deductAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
         }
         await tx.customerWallet.update({ where: { id: dto.customerWalletId }, data: walletUpdate });
       }

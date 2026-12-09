@@ -273,7 +273,8 @@ export class PortalService {
     const rebateRate = fundType === 'PUBLIC'
       ? (account.customerRebatePublic ?? new Prisma.Decimal(0))
       : (account.customerRebatePrivate ?? new Prisma.Decimal(0));
-    const deduction = amount.div(new Prisma.Decimal(1).plus(rebateRate.div(100)));
+    // 与到账金额一致保留 2 位小数，避免 8928.5714 与余额 8928.57 比较时误判不足
+    const deduction = amount.div(new Prisma.Decimal(1).plus(rebateRate.div(100))).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const fundBalance = fundType === 'PUBLIC'
       ? new Prisma.Decimal(wallet.cashBalancePublic ?? 0)
       : new Prisma.Decimal(wallet.cashBalancePrivate ?? 0);
