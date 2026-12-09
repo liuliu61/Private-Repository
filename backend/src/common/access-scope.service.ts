@@ -45,12 +45,20 @@ export class AccessScopeService {
 
   /**
    * 客户列表/单据列表的部门过滤条件，可直接展开进 Prisma where。
-   * SELF 目前与 DEPARTMENT 同口径：客户表只有 departmentId 归属，没有负责人字段。
+   * SELF：只返回 ownerId = 当前用户的客户；DEPARTMENT/DEPARTMENT_AND_CHILDREN：按部门范围。
    */
   async customerScopeWhere(context: AccessContext): Promise<Record<string, any>> {
+    const scope = await this.getDataScope(context);
+    if (scope === 'ALL') return {};
+    if (scope === 'SELF') {
+      // 本人负责的客户；未设置负责人的历史客户按本部门兜底，避免上线后老数据全部不可见
+      const fallback = context.departmentId
+        ? [{ ownerId: null, departmentId: context.departmentId }]
+        : [];
+      return { OR: [{ ownerId: context.sub }, ...fallback] };
+    }
     const departmentIds = await this.getDepartmentScopeIds(context);
-    if (departmentIds === undefined) return {};
-    return { departmentId: { in: departmentIds } };
+    return { departmentId: { in: departmentIds || [] } };
   }
   canViewCustomerRebatePolicy(context: AccessContext): boolean { return this.isSuperAdmin(context) || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REBATE_VIEW'); }
   canEditCustomerRebatePolicy(context: AccessContext): boolean { return this.isSuperAdmin(context) || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REBATE_POLICY_EDIT'); }

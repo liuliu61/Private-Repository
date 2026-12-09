@@ -95,8 +95,10 @@ step "4/7 生成 Prisma Client（必须，否则新字段不生效）"
 (cd backend && npx prisma generate) || die "prisma generate 失败"
 ok "Prisma Client 已生成"
 
-step "5/7 数据库加列 users.theme_pref"
-(cd backend && node scripts/db-add-theme-pref.mjs) || die "数据库变更失败，已中止（服务仍运行旧版本）"
+step "5/7 数据库结构补齐（users.theme_pref、customers.owner_id）"
+(cd backend && node scripts/db-add-theme-pref.mjs) || die "users.theme_pref 变更失败，已中止（服务仍运行旧版本）"
+(cd backend && node scripts/db-add-customer-owner.mjs) || die "customers.owner_id 变更失败，已中止（服务仍运行旧版本）"
+ok "数据库结构已就绪"
 
 step "6/7 构建前后端"
 (cd backend && npm run build) || die "后端构建失败"

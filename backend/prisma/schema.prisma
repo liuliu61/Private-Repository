@@ -360,6 +360,7 @@ model User {
   refundApprovers Refund[] @relation("RefundApprover")
   refundExecutors Refund[] @relation("RefundExecutor")
   customerWalletTransactions CustomerWalletTransaction[] @relation("CustomerWalletTransactionOperator")
+  ownedCustomers Customer[] @relation("CustomerOwner")
   createdBankTransactions BankTransaction[] @relation("BankTransactionCreator")
   createdReceiveRecords ReceiveRecord[] @relation("ReceiveRecordCreator")
   confirmedReceiveRecords ReceiveRecord[] @relation("ReceiveRecordConfirmer")
@@ -553,12 +554,14 @@ model Customer {
   contact      String?        @db.VarChar(100)
   phone        String?        @db.VarChar(50)
   departmentId String?        @map("department_id") @db.VarChar(36)
+  ownerId      String?        @map("owner_id") @db.VarChar(36)
   agentId      String?        @map("agent_id") @db.VarChar(36)
   status       CustomerStatus @default(ACTIVE)
   remark       String?        @db.VarChar(255)
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
   department   Department?    @relation(fields: [departmentId], references: [id])
+  owner        User?          @relation("CustomerOwner", fields: [ownerId], references: [id])
   agent        Organization?  @relation(fields: [agentId], references: [id])
   rebateRecords RebateRecord[]
   adAccounts   AdAccount[]
@@ -584,6 +587,7 @@ model Customer {
 
   @@index([status])
   @@index([agentId, status])
+  @@index([ownerId])
   serviceOrders ServiceOrder[]
   customerUsers CustomerUser[]
   agentBindings AgentCustomer[]

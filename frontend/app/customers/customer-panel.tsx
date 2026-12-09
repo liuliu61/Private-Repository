@@ -32,11 +32,18 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
   const [form] = Form.useForm();
   const [salesForm] = Form.useForm();
   const [departments, setDepartments] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<any>(null);
+  const [editForm] = Form.useForm();
 
   useEffect(() => {
     apiRequest('/departments?tree=true', token, {})
       .then((res) => setDepartments(res || []))
       .catch(() => setDepartments([]));
+    apiRequest('/users?page=1&pageSize=200', token, {})
+      .then((res) => setUsers(res.items || []))
+      .catch(() => setUsers([]));
   }, [token]);
 
   const departmentOptions = (() => {
@@ -73,6 +80,26 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
     } catch (e: any) { onError(e.message); }
   };
 
+  const openEdit = (record: any) => {
+    editForm.setFieldsValue({
+      departmentId: record.departmentId || undefined,
+      ownerId: record.ownerId || undefined,
+      salesPerson: record.salesPerson || '',
+    });
+    setEditTarget(record);
+    setEditOpen(true);
+  };
+
+  const saveEdit = async (values: any) => {
+    if (!editTarget) return;
+    try {
+      await apiRequest(`/customers/${editTarget.id}`, token, { method: 'PUT', body: JSON.stringify(values) });
+      message.success('客户已更新');
+      setEditOpen(false);
+      fetchData();
+    } catch (e: any) { onError(e.message); }
+  };
+
   const saveSalesPerson = async (values: any) => {
     if (!salesEditTarget) return;
     try {
@@ -104,6 +131,7 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
     { title: '联系电话', dataIndex: 'phone', key: 'phone', width: 140, render: (v: string) => v || '-' },
     { title: '销售姓名', dataIndex: 'salesPerson', key: 'salesPerson', width: 120, render: (v?: string) => v || '-' },
     { title: '归属部门', dataIndex: ['department', 'name'], key: 'department', width: 140, render: (v?: string) => v || '-' },
+    { title: '负责人', dataIndex: ['owner', 'displayName'], key: 'owner', width: 120, render: (v?: string) => v || '-' },
     { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (v: string) => <Tag color={v === 'ACTIVE' ? 'green' : 'default'}>{v === 'ACTIVE' ? '正常' : '停用'}</Tag> },
     { title: '备注', dataIndex: 'remark', key: 'remark', render: (v: string) => v || '-' },
     {
@@ -111,7 +139,7 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
       render: (_: any, record: any) => (
         <Space>
           <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => openDetail(record)}>详情</Button>
-          <Button type="link" size="small" icon={<UserOutlined />} onClick={() => { salesForm.setFieldsValue({ salesPerson: record.salesPerson || '' }); setSalesEditTarget(record); setSalesEditOpen(true); }}>销售</Button>
+          <Button type="link" size="small" icon={<UserOutlined />} onClick={() => openEdit(record)}>归属</Button>
         </Space>
       ),
     },
@@ -164,9 +192,18 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
           <Form.Item name="salesPerson" label="销售姓名" rules={[{ max: 50, message: '最多50个字符' }]}>
             <Input placeholder="负责销售姓名（选填）" />
           </Form.Item>
-          <Form.Item name="departmentId" label="归属部门">
-            <Select allowClear showSearch optionFilterProp="label" placeholder="选择客户归属部门（决定数据权限可见范围）" options={departmentOptions} />
-          </Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="departmentId" label="归属部门">
+                <Select allowClear showSearch optionFilterProp="label" placeholder="决定部门数据权限" options={departmentOptions} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="ownerId" label="负责人">
+                <Select allowClear showSearch optionFilterProp="label" placeholder="仅本人数据权限按此字段" options={users.map((u) => ({ label: u.displayName, value: u.id }))} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="contact" label="联系人" rules={[{ max: 100, message: '最多100个字符' }]}>
@@ -197,6 +234,7 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
             <Descriptions.Item label="全称" span={2}>{currentCustomer.fullName || '-'}</Descriptions.Item>
             <Descriptions.Item label="销售姓名">{currentCustomer.salesPerson || '-'}</Descriptions.Item>
             <Descriptions.Item label="归属部门">{currentCustomer.department?.name || '-'}</Descriptions.Item>
+            <Descriptions.Item label="负责人">{currentCustomer.owner?.displayName || '-'}</Descriptions.Item>
             <Descriptions.Item label="联系人">{currentCustomer.contact || '-'}</Descriptions.Item>
             <Descriptions.Item label="联系电话">{currentCustomer.phone || '-'}</Descriptions.Item>
             <Descriptions.Item label="状态">
@@ -208,6 +246,25 @@ export default function CustomerPanel({ token, perm, onError }: CustomerPanelPro
             <Descriptions.Item label="备注" span={2}>{currentCustomer.remark || '-'}</Descriptions.Item>
           </Descriptions>
         )}
+      </Modal>
+
+      {/* 归属编辑弹窗 */}
+      <Modal
+        title={editTarget ? `编辑客户：${editTarget.name}` : '编辑客户'}
+        open={editOpen} onCancel={() => setEditOpen(false)}
+        onOk={() => editForm.submit()} okText="保存" cancelText="取消" width={480}
+      >
+        <Form form={editForm} layout="vertical" onFinish={saveEdit}>
+          <Form.Item name="departmentId" label="归属部门">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="选择部门" options={departmentOptions} />
+          </Form.Item>
+          <Form.Item name="ownerId" label="负责人">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="选择负责人" options={users.map((u) => ({ label: u.displayName, value: u.id }))} />
+          </Form.Item>
+          <Form.Item name="salesPerson" label="销售姓名" rules={[{ max: 50, message: '最多50个字符' }]}>
+            <Input placeholder="负责销售姓名" />
+          </Form.Item>
+        </Form>
       </Modal>
 
       {/* 销售姓名编辑弹窗 */}

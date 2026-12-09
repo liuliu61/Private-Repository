@@ -40,7 +40,19 @@ export class CreateCustomerDto {
   @IsOptional() @IsString() @MaxLength(100) contact?: string;
   @IsOptional() @IsString() @MaxLength(50) phone?: string;
   @IsOptional() @IsString() @MaxLength(100) departmentId?: string;
+  @IsOptional() @IsUUID('4') ownerId?: string;
   @IsOptional() @IsUUID('4') agentId?: string;
+  @IsOptional() @IsString() @MaxLength(50) salesPerson?: string;
+  @IsOptional() @IsString() @MaxLength(255) remark?: string;
+}
+
+export class UpdateCustomerDto {
+  @IsOptional() @IsString() @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @MaxLength(100) fullName?: string;
+  @IsOptional() @IsString() @MaxLength(100) contact?: string;
+  @IsOptional() @IsString() @MaxLength(50) phone?: string;
+  @IsOptional() @IsString() @MaxLength(100) departmentId?: string;
+  @IsOptional() @IsUUID('4') ownerId?: string;
   @IsOptional() @IsString() @MaxLength(50) salesPerson?: string;
   @IsOptional() @IsString() @MaxLength(255) remark?: string;
 }

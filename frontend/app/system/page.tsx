@@ -423,7 +423,7 @@ function RoleForm({ initial, onSubmit, onCancel }: any) {
             <option value="DEPARTMENT">本部门数据</option>
             <option value="SELF">仅本人数据</option>
           </select>
-          <p className="text-xs text-gray-500 mt-1">多个角色时取最宽的一档；“仅本人”目前按本部门口径执行（客户表暂无负责人字段）。</p>
+          <p className="text-xs text-gray-500 mt-1">多个角色时取最宽的一档；“仅本人”按客户负责人过滤，未设置负责人的历史客户按本部门兜底。</p>
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">描述</label>

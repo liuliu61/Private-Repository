@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { toMoney } from '../cashflow/utils/money.util';
 import { moneyToString } from '../cashflow/utils/money.util';
-import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto, UpdateAccountDto, UpdateCustomerSalesPersonDto, UpdateOrganizationDto } from './business.dto';
+import { CreateAccountDto, CreateAdAccountDto, CreateAdSubjectDto, CreateCustomerDto, CreateCustomerPolicyDto, CreateOrganizationDto, CreateSettlementDto, CreateSupplierAccountDto, CreateSupplierDto, CreateSupplierPolicyDto, ListQueryDto, ReconciliationQueryDto, UpdateAccountDto, UpdateCustomerDto, UpdateCustomerSalesPersonDto, UpdateOrganizationDto } from './business.dto';
 
 const zero = () => new Prisma.Decimal(0);
 const money = (value?: string) => toMoney(value ?? '0', '金额');
@@ -106,13 +106,21 @@ export class BusinessService {
     if (query.keyword) {
       where.OR = [{ name: { contains: query.keyword } }, { customerCode: { contains: query.keyword } }];
     }
-    return this.prisma.customer.findMany({ where, include: { department: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.customer.findMany({ where, include: { department: { select: { id: true, name: true } }, owner: { select: { id: true, displayName: true } } }, orderBy: { createdAt: 'desc' } });
   }
 
   async createCustomer(dto: CreateCustomerDto, context: AccessContext) {
     const agentId: string = dto.agentId ?? (await this.scope.resolveOrganizationId(context));
     await this.scope.assertOrganizationAccess(agentId, context);
-    const customer = await this.prisma.customer.create({ data: { customerCode: dto.customerCode, name: dto.name, fullName: dto.fullName, salesPerson: dto.salesPerson?.trim() || null, contact: dto.contact, phone: dto.phone, departmentId: dto.departmentId, agentId, remark: dto.remark } });
+    if (dto.ownerId) {
+      const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerId }, select: { id: true } });
+      if (!owner) throw new BadRequestException('负责人不存在');
+    }
+    if (dto.departmentId) {
+      const department = await this.prisma.department.findUnique({ where: { id: dto.departmentId }, select: { id: true } });
+      if (!department) throw new BadRequestException('归属部门不存在');
+    }
+    const customer = await this.prisma.customer.create({ data: { customerCode: dto.customerCode, name: dto.name, fullName: dto.fullName, salesPerson: dto.salesPerson?.trim() || null, contact: dto.contact, phone: dto.phone, departmentId: dto.departmentId, ownerId: dto.ownerId ?? context.sub, agentId, remark: dto.remark } });
     // 创建客户后自动创建默认财务V钱包（如果不存在）
     if (agentId) {
       try {
@@ -125,6 +133,48 @@ export class BusinessService {
     return customer;
   }
 
+
+  async updateCustomer(customerId: string, dto: UpdateCustomerDto, context: AccessContext) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true, agentId: true },
+    });
+    if (!customer) throw new NotFoundException('客户不存在');
+    if (customer.agentId) await this.scope.assertOrganizationAccess(customer.agentId, context);
+
+    const customerScope = await this.scope.customerScopeWhere(context);
+    if (Object.keys(customerScope).length > 0) {
+      const visible = await this.prisma.customer.findFirst({
+        where: { id: customerId, ...customerScope },
+        select: { id: true },
+      });
+      if (!visible) throw new ForbiddenException('无权修改该客户');
+    }
+
+    if (dto.ownerId) {
+      const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerId }, select: { id: true } });
+      if (!owner) throw new BadRequestException('负责人不存在');
+    }
+    if (dto.departmentId) {
+      const department = await this.prisma.department.findUnique({ where: { id: dto.departmentId }, select: { id: true } });
+      if (!department) throw new BadRequestException('归属部门不存在');
+    }
+
+    return this.prisma.customer.update({
+      where: { id: customerId },
+      data: {
+        name: dto.name,
+        fullName: dto.fullName,
+        contact: dto.contact,
+        phone: dto.phone,
+        departmentId: dto.departmentId,
+        ownerId: dto.ownerId,
+        salesPerson: dto.salesPerson?.trim() || (dto.salesPerson === '' ? null : undefined),
+        remark: dto.remark,
+      },
+      include: { department: { select: { id: true, name: true } }, owner: { select: { id: true, displayName: true } } },
+    });
+  }
 
   async updateCustomerSalesPerson(customerId: string, dto: UpdateCustomerSalesPersonDto, context: AccessContext) {
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, agentId: true } });
