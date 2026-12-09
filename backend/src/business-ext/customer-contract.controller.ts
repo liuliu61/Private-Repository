@@ -60,8 +60,8 @@ export class CustomerContractController {
   }
 
   @Post(':id/submit')
-  submitForApproval(@Param('id') id: string) {
-    return this.contractService.submitForApproval(id);
+  submitForApproval(@Param('id') id: string, @Req() req: any) {
+    return this.contractService.submitForApproval(id, req.user);
   }
 
   @Post(':id/approve')

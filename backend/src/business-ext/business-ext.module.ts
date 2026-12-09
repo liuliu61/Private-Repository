@@ -11,6 +11,8 @@ import { PolicyChangeRequestService } from './policy-change.service';
 import { PolicyChangeRequestController } from './business-ext.controller';
 import { ReceiveRefundService } from './receive-refund.service';
 import { ReceiveRefundController } from './business-ext.controller';
+import { ApprovalCenterService } from './approval-center.service';
+import { ApprovalCenterController } from './approval-center.controller';
 
 @Module({
   imports: [NotificationModule, CommonModule],
@@ -20,6 +22,7 @@ import { ReceiveRefundController } from './business-ext.controller';
     ServiceFeeConfigController,
     PolicyChangeRequestController,
     ReceiveRefundController,
+    ApprovalCenterController,
   ],
   providers: [
     CustomerContractService,
@@ -27,6 +30,7 @@ import { ReceiveRefundController } from './business-ext.controller';
     ServiceFeeConfigService,
     PolicyChangeRequestService,
     ReceiveRefundService,
+    ApprovalCenterService,
   ],
   exports: [
     CustomerContractService,
@@ -34,6 +38,7 @@ import { ReceiveRefundController } from './business-ext.controller';
     ServiceFeeConfigService,
     PolicyChangeRequestService,
     ReceiveRefundService,
+    ApprovalCenterService,
   ],
 })
 export class BusinessExtModule {}
