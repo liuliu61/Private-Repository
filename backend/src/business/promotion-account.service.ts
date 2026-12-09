@@ -12,6 +12,7 @@ export class PromotionAccountService {
   constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService, @Optional() private readonly customerWalletService?: CustomerWalletService) {}
 
   async listCustomerAccounts(customerId: string, context: AccessContext) {
+    await this.scope.assertCustomerAccess(customerId, context);
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { agentId: true } });
     if (!customer) throw new NotFoundException('客户不存在');
     await this.assertOrganizationAccess(customer.agentId, context);

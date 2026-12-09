@@ -34,7 +34,7 @@ function fixture(options: { organizationId?: string; allowedOrganizationId?: str
   };
   const prisma: any = { ...tx, customer: { findUnique: async () => ({ id: customerId, name: '客户A', customerCode: 'C001', agentId: options.organizationId ?? organizationId }) }, purchaseOrder: tx.purchaseOrder, receiveRecord: tx.receiveRecord, invoice: tx.invoice, auditLog: tx.auditLog, $transaction: async (callback: any) => callback(tx) };
   const allowedOrganizationId = options.allowedOrganizationId ?? organizationId;
-  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [allowedOrganizationId], assertOrganizationAccess: async (id: string) => { if (id !== allowedOrganizationId) throw new Error('PERMISSION_DENIED'); } };
+  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => [allowedOrganizationId], assertOrganizationAccess: async (id: string) => { if (id !== allowedOrganizationId) throw new Error('PERMISSION_DENIED'); }, customerScopeWhere: async () => ({}) };
   return { service: new InvoiceService(prisma, scope), rows, audits, prisma, scope, getLockCount: () => lockCount };
 }
 

@@ -11,8 +11,10 @@ export class ServiceOrderService {
   async list(query: ServiceOrderListQueryDto, context: AccessContext) {
     this.assertViewPermission(context);
     const orgIds = await this.scope.getOrganizationIds(context);
+    const customerScope = await this.scope.customerScopeWhere(context);
     const where: Prisma.ServiceOrderWhereInput = {
       ...(orgIds ? { organizationId: { in: orgIds } } : {}),
+      ...(Object.keys(customerScope).length > 0 ? { customer: customerScope } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.status ? { status: query.status as ServiceOrderStatus } : {}),
       ...(query.startDate || query.endDate ? {
@@ -37,6 +39,11 @@ export class ServiceOrderService {
 
   async getById(id: string, context: AccessContext) {
     this.assertViewPermission(context);
+    const scoped = await this.scope.customerScopeWhere(context);
+    if (Object.keys(scoped).length > 0) {
+      const visible = await this.prisma.serviceOrder.findFirst({ where: { id, customer: scoped }, select: { id: true } });
+      if (!visible) throw new ForbiddenException('无权访问该服务订单');
+    }
     const order = await this.prisma.serviceOrder.findUnique({
       where: { id },
       include: {

@@ -74,6 +74,14 @@ export class AccessScopeService {
     if (rows.length === 0) throw new ForbiddenException('当前用户未分配可访问的组织范围');
     return rows.map((row) => row.id);
   }
+  /** 按客户 ID 校验是否在当前数据权限内，防止绕过列表直接访问详情 */
+  async assertCustomerAccess(customerId: string, context: AccessContext): Promise<void> {
+    const scopeWhere = await this.customerScopeWhere(context);
+    if (Object.keys(scopeWhere).length === 0) return;
+    const visible = await this.prisma.customer.findFirst({ where: { id: customerId, ...scopeWhere }, select: { id: true } });
+    if (!visible) throw new ForbiddenException('无权访问该客户数据');
+  }
+
   async assertOrganizationAccess(organizationId: string, context: AccessContext): Promise<void> {
     const ids = await this.getOrganizationIds(context);
     if (ids && !ids.includes(organizationId)) throw new ForbiddenException('无权访问该组织数据');

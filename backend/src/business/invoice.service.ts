@@ -21,12 +21,13 @@ export class InvoiceService {
   async list(query: InvoiceQueryDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_INVOICE_VIEW');
     const organizationIds = await this.scope.getOrganizationIds(context);
-    const where = this.invoiceWhere(query, organizationIds);
+    const customerScope = await this.scope.customerScopeWhere(context);
+    const where = this.invoiceWhere(query, organizationIds, customerScope);
     const [items, total] = await this.prisma.$transaction([
       this.prisma.invoice.findMany({ where, include: { customer: { select: { id: true, name: true, customerCode: true } }, purchaseOrder: { select: { id: true, orderNo: true } }, receiveRecord: { select: { id: true, receiveNo: true } }, account: { select: { id: true, name: true, accountCode: true } }, creator: { select: { id: true, displayName: true } } }, orderBy: [{ createdAt: 'desc' }, { invoiceNo: 'desc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       this.prisma.invoice.count({ where }),
     ]);
-    return { items: items.map((item) => this.view(item)), total, page: query.page, pageSize: query.pageSize, summary: await this.summary(query, organizationIds) };
+    return { items: items.map((item) => this.view(item)), total, page: query.page, pageSize: query.pageSize, summary: await this.summary(query, organizationIds, customerScope) };
   }
 
   async getById(id: string, context: AccessContext) {
@@ -34,6 +35,7 @@ export class InvoiceService {
     const row = await this.prisma.invoice.findUnique({ where: { id }, include: { customer: true, purchaseOrder: { select: { id: true, orderNo: true, amount: true, customerCashAmount: true, customerReceivable: true, status: true } }, receiveRecord: { select: { id: true, receiveNo: true, amount: true, status: true } }, account: true, creator: { select: { id: true, displayName: true } }, confirmer: { select: { id: true, displayName: true } }, voider: { select: { id: true, displayName: true } } } });
     if (!row) throw new NotFoundException('发票记录不存在');
     await this.scope.assertOrganizationAccess(row.organizationId, context);
+    await this.scope.assertCustomerAccess(row.customerId, context);
     const logs = await this.prisma.auditLog.findMany({ where: { businessType: 'INVOICE', businessId: id }, orderBy: { createdAt: 'desc' }, select: { id: true, actionType: true, beforeData: true, afterData: true, operatorId: true, createdAt: true } });
     return { ...this.view(row), auditLogs: logs };
   }
@@ -71,7 +73,8 @@ export class InvoiceService {
   async listApplications(query: InvoiceQueryDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_INVOICE_VIEW');
     const organizationIds = await this.scope.getOrganizationIds(context);
-    const where = this.invoiceWhere(query, organizationIds);
+    const customerScope = await this.scope.customerScopeWhere(context);
+    const where = this.invoiceWhere(query, organizationIds, customerScope);
     const [items, total] = await this.prisma.$transaction([
       this.prisma.invoice.findMany({ where, include: { customer: { select: { id: true, name: true, customerCode: true } }, receiveSources: { include: { receiveRecord: { select: { id: true, receiveNo: true } } } }, applicationItems: true, invoiceDetails: true, creator: { select: { id: true, displayName: true } } }, orderBy: [{ createdAt: 'desc' }, { invoiceNo: 'desc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       this.prisma.invoice.count({ where }),
@@ -344,30 +347,31 @@ export class InvoiceService {
     return this.calculateCustomerBalance(customerId, customer.agentId || undefined);
   }
 
-  private async summary(query: InvoiceQueryDto, organizationIds?: string[]) {
-    const balances = await this.calculateCustomerBalance(query.customerId, organizationIds?.length === 1 ? organizationIds[0] : undefined, { startDate: query.startDate, endDate: query.endDate });
-    const where = this.invoiceWhere(query, organizationIds);
+  private async summary(query: InvoiceQueryDto, organizationIds?: string[], customerScope?: Record<string, any>) {
+    const balances = await this.calculateCustomerBalance(query.customerId, organizationIds?.length === 1 ? organizationIds[0] : undefined, { startDate: query.startDate, endDate: query.endDate }, customerScope);
+    const where = this.invoiceWhere(query, organizationIds, customerScope);
     const groups = await this.prisma.invoice.groupBy({ by: ['status'], where, _sum: { amount: true } });
     const grouped = groups.reduce((result, item) => { result[item.status] = item._sum.amount || new Prisma.Decimal(0); return result; }, {} as Record<string, Prisma.Decimal>);
     return { sourceAmount: balances.sourceAmount, invoicedAmount: balances.invoicedAmount, uninvoicedAmount: balances.uninvoicedAmount, processingAmount: grouped[InvoiceStatus.PROCESSING]?.toFixed(2) || '0.00', issuedAmount: grouped[InvoiceStatus.ISSUED]?.toFixed(2) || '0.00' };
   }
 
-  private async calculateCustomerBalance(customerId?: string, organizationId?: string, period?: { startDate?: string; endDate?: string }) {
-    const orderWhere: Prisma.PurchaseOrderWhereInput = { customerId, organizationId, status: { in: [PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.SETTLED, PurchaseOrderStatus.COMPLETED] }, businessTime: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } };
+  private async calculateCustomerBalance(customerId?: string, organizationId?: string, period?: { startDate?: string; endDate?: string }, customerScope?: Record<string, any>) {
+    const scopeFilter = customerScope && Object.keys(customerScope).length > 0 ? { customer: customerScope } : {};
+    const orderWhere: Prisma.PurchaseOrderWhereInput = { customerId, organizationId, ...scopeFilter, status: { in: [PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.SETTLED, PurchaseOrderStatus.COMPLETED] }, businessTime: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } };
     const orders = await this.prisma.purchaseOrder.findMany({ where: orderWhere, select: { id: true, customerCashAmount: true, customerReceivable: true, baseAmount: true } });
     const orderIds = orders.map((item) => item.id);
     const refunds = orderIds.length ? await this.prisma.refund.groupBy({ by: ['purchaseOrderId'], where: { purchaseOrderId: { in: orderIds }, status: RefundStatus.REFUNDED }, _sum: { refundAmount: true } }) : [];
     const refundMap = new Map(refunds.map((item) => [item.purchaseOrderId, item._sum.refundAmount || new Prisma.Decimal(0)]));
-    const standaloneReceives = await this.prisma.receiveRecord.findMany({ where: { customerId, purchaseOrderId: null, status: ReceiveRecordStatus.CONFIRMED, organizationId, receivedAt: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } }, select: { id: true, invoiceEligibleAmount: true, amount: true } });
+    const standaloneReceives = await this.prisma.receiveRecord.findMany({ where: { customerId, ...scopeFilter, purchaseOrderId: null, status: ReceiveRecordStatus.CONFIRMED, organizationId, receivedAt: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } }, select: { id: true, invoiceEligibleAmount: true, amount: true } });
     const sourceAmount = orders.reduce((sum, order) => sum.add(order.customerCashAmount || order.customerReceivable || order.baseAmount).sub(refundMap.get(order.id) || new Prisma.Decimal(0)), new Prisma.Decimal(0)).add(standaloneReceives.reduce((sum, item) => sum.add(item.invoiceEligibleAmount ?? item.amount), new Prisma.Decimal(0)));
-    const invoices = await this.prisma.invoice.aggregate({ where: { customerId, organizationId, status: { not: InvoiceStatus.VOIDED }, createdAt: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } }, _sum: { amount: true } });
+    const invoices = await this.prisma.invoice.aggregate({ where: { customerId, organizationId, ...scopeFilter, status: { not: InvoiceStatus.VOIDED }, createdAt: { gte: period?.startDate ? new Date(period.startDate) : undefined, lt: period?.endDate ? new Date(period.endDate) : undefined } }, _sum: { amount: true } });
     const invoicedAmount = invoices._sum.amount || new Prisma.Decimal(0);
     const uninvoicedAmount = sourceAmount.sub(invoicedAmount);
     return { customerId, sourceAmount: moneyToString(sourceAmount), invoicedAmount: moneyToString(invoicedAmount), uninvoicedAmount: moneyToString(uninvoicedAmount.isNegative() ? new Prisma.Decimal(0) : uninvoicedAmount) };
   }
 
-  private invoiceWhere(query: InvoiceQueryDto, organizationIds?: string[]): Prisma.InvoiceWhereInput {
-    return { organizationId: organizationIds ? { in: organizationIds } : undefined, customerId: query.customerId, accountId: query.accountId, status: query.status, invoiceNo: query.invoiceNo, invoiceNumber: query.invoiceNumber, businessNo: query.businessNo, OR: query.keyword ? [{ invoiceNo: { contains: query.keyword } }, { invoiceNumber: { contains: query.keyword } }, { businessNo: { contains: query.keyword } }, { invoiceTitle: { contains: query.keyword } }] : undefined, createdAt: { gte: query.startDate ? new Date(query.startDate) : undefined, lt: query.endDate ? new Date(query.endDate) : undefined } };
+  private invoiceWhere(query: InvoiceQueryDto, organizationIds?: string[], customerScope?: Record<string, any>): Prisma.InvoiceWhereInput {
+    return { organizationId: organizationIds ? { in: organizationIds } : undefined, customerId: query.customerId, ...(customerScope && Object.keys(customerScope).length > 0 ? { customer: customerScope } : {}), accountId: query.accountId, status: query.status, invoiceNo: query.invoiceNo, invoiceNumber: query.invoiceNumber, businessNo: query.businessNo, OR: query.keyword ? [{ invoiceNo: { contains: query.keyword } }, { invoiceNumber: { contains: query.keyword } }, { businessNo: { contains: query.keyword } }, { invoiceTitle: { contains: query.keyword } }] : undefined, createdAt: { gte: query.startDate ? new Date(query.startDate) : undefined, lt: query.endDate ? new Date(query.endDate) : undefined } };
   }
 
   private async resolveSource(tx: Prisma.TransactionClient, dto: CreateInvoiceDto, context: AccessContext) {

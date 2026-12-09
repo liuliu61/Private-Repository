@@ -13,10 +13,8 @@ export class ExportService {
   /** 客户列表导出（遵守组织 + 部门隔离） */
   async exportCustomers(context: AccessContext): Promise<Buffer> {
     const ids = await this.scope.getOrganizationIds(context);
-    const isAdmin = this.scope.isSuperAdmin(context);
-    const where: any = { agentId: ids ? { in: ids } : undefined };
-    if (!isAdmin && context.departmentId) where.departmentId = context.departmentId;
-    const items = await this.prisma.customer.findMany({ where, orderBy: { createdAt: 'desc' } });
+    const where: any = { agentId: ids ? { in: ids } : undefined, ...(await this.scope.customerScopeWhere(context)) };
+    const items = await this.prisma.customer.findMany({ where, include: { department: { select: { name: true } }, owner: { select: { displayName: true } } }, orderBy: { createdAt: 'desc' } });
     return exportToExcel(items, [
       { key: 'customerCode', label: '客户编码' },
       { key: 'name', label: '客户名称' },
@@ -24,15 +22,17 @@ export class ExportService {
       { key: 'contact', label: '联系人' },
       { key: 'phone', label: '联系电话' },
       { key: 'status', label: '状态' },
+      { key: 'department.name', label: '归属部门' },
+      { key: 'owner.displayName', label: '负责人' },
       { key: 'remark', label: '备注' },
     ], '客户列表');
   }
 
   /** 客户合同导出（按客户部门隔离） */
   async exportCustomerContracts(context: AccessContext): Promise<Buffer> {
-    const isAdmin = this.scope.isSuperAdmin(context);
     const where: any = {};
-    if (!isAdmin && context.departmentId) where.customer = { departmentId: context.departmentId };
+    const customerScope = await this.scope.customerScopeWhere(context);
+    if (Object.keys(customerScope).length > 0) where.customer = customerScope;
     const items = await this.prisma.customerContract.findMany({
       where,
       include: { customer: { select: { name: true, customerCode: true } } },
@@ -54,11 +54,11 @@ export class ExportService {
   /** 收款记录导出（按组织 + 客户部门隔离） */
   async exportReceiveRecords(context: AccessContext): Promise<Buffer> {
     const organizationIds = await this.scope.getOrganizationIds(context);
-    const isAdmin = this.scope.isSuperAdmin(context);
     const where: any = {
       organizationId: organizationIds ? { in: organizationIds } : undefined,
     };
-    if (!isAdmin && context.departmentId) where.customer = { departmentId: context.departmentId };
+    const customerScope = await this.scope.customerScopeWhere(context);
+    if (Object.keys(customerScope).length > 0) where.customer = customerScope;
     const items = await this.prisma.receiveRecord.findMany({
       where,
       include: {
@@ -80,9 +80,9 @@ export class ExportService {
 
   /** 打款账户导出（按客户部门隔离） */
   async exportPaymentAccounts(context: AccessContext): Promise<Buffer> {
-    const isAdmin = this.scope.isSuperAdmin(context);
     const where: any = {};
-    if (!isAdmin && context.departmentId) where.customer = { departmentId: context.departmentId };
+    const customerScope = await this.scope.customerScopeWhere(context);
+    if (Object.keys(customerScope).length > 0) where.customer = customerScope;
     const items = await this.prisma.customerPaymentAccount.findMany({
       where,
       include: { customer: { select: { name: true, customerCode: true } } },
