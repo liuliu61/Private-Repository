@@ -13,6 +13,7 @@
 #   APP_DIR=/www/wwwroot/agent-finance   项目目录
 #   BRANCH=main
 #   SKIP_BACKUP=1                        跳过自动备份（先在宝塔手动备份过再用）
+#   SKIP_PULL=1                          跳过 git pull（用离线 bundle 更新代码时）
 # ============================================================
 set -euo pipefail
 
@@ -20,6 +21,7 @@ APP_DIR="${APP_DIR:-/www/wwwroot/agent-finance}"
 BRANCH="${BRANCH:-main}"
 BACKUP_DIR="${BACKUP_DIR:-/www/backup/agent-finance}"
 SKIP_BACKUP="${SKIP_BACKUP:-0}"
+SKIP_PULL="${SKIP_PULL:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
 
 c_info=$'\033[36m'; c_ok=$'\033[32m'; c_err=$'\033[31m'; c_off=$'\033[0m'
@@ -45,6 +47,10 @@ BE_PORT="${BE_PORT:-3001}"
 FE_PORT="${FRONTEND_PORT:-3004}"
 
 step "1/7 拉取最新代码"
+if [ "$SKIP_PULL" = "1" ]; then
+  warn "已按 SKIP_PULL=1 跳过（代码已用离线 bundle 或手工方式更新）"
+  ok "当前版本：$(git rev-parse --short HEAD)"
+else
 # GitHub 链路在部分机房会间歇性断流（Failure when receiving data from the peer）。
 # 这里固定 HTTP/1.1 + 低速超时，并做 3 次退避重试，避免一次网络抖动打断整次上线。
 pull_code() {
@@ -63,6 +69,7 @@ if [ "$PULL_OK" != "1" ]; then
   die "git pull 连续 3 次失败：先确认服务器能访问 GitHub（curl -I https://github.com），再检查是否有未提交改动（git status）。确认可丢弃本地改动后执行：git fetch origin && git reset --hard origin/$BRANCH"
 fi
 ok "代码已更新到 $(git rev-parse --short HEAD)"
+fi
 
 step "2/7 备份数据库"
 if [ "$SKIP_BACKUP" = "1" ]; then
