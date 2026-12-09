@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PortalController } from './portal.controller';
 import { PortalService } from './portal.service';
+import { AccessScopeService } from '../common/access-scope.service';
 
 @Module({
   imports: [
@@ -15,6 +16,6 @@ import { PortalService } from './portal.service';
     }),
   ],
   controllers: [PortalController],
-  providers: [PortalService],
+  providers: [PortalService, AccessScopeService],
 })
 export class PortalModule {}

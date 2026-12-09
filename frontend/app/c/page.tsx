@@ -46,6 +46,9 @@ export default function CustomerPortalPage() {
   const selectedAccount = accounts.find((a: any) => a.id === watchAccount);
   const rebateRate = watchFund ? (parseFloat(watchFund === 'PUBLIC' ? (selectedAccount?.customerRebatePublic ?? '0') : (selectedAccount?.customerRebatePrivate ?? '0')) || 0) : null;
   const calcArrived = rebateRate != null && calcCash != null && calcCash > 0 ? calcCash * (1 + rebateRate / 100) : 0;
+  const watchCardId = Form.useWatch('rechargeAccountId', form);
+  const selectedCard = rechargeCards.find((c: any) => c.id === watchCardId);
+  const visibleCards = rechargeCards.filter((c: any) => !watchFund || c.configType === watchFund);
 
   useEffect(() => {
     const t = localStorage.getItem('cToken');
@@ -287,7 +290,12 @@ async function loadWalletTx(t: string, walletId: string) {
                           {card.cardLabel && <div style={{ fontWeight: 600, marginBottom: 2 }}>{card.cardLabel}</div>}
                           <div>户名：{card.accountName || '—'}</div>
                           <div>开户行：{card.bankName || '—'}</div>
-                          <div>账号：{card.accountNo || '—'}</div>
+                          <div>
+                            账号：{card.accountNo || '—'}
+                            {card.accountNo && (
+                              <Typography.Text copyable={{ text: card.accountNo, tooltips: ['复制卡号', '已复制'] }} style={{ marginLeft: 6, fontSize: 12 }} />
+                            )}
+                          </div>
                           {card.remark && <div style={{ color: '#8894ab', fontSize: 12 }}>{card.remark}</div>}
                         </div>
                       ))}
@@ -312,11 +320,41 @@ async function loadWalletTx(t: string, walletId: string) {
                 <InputNumber style={{ width: '100%' }} min={0.01} precision={2} placeholder="请输入到账金额" prefix="¥" />
               </Form.Item>
               <Form.Item name="fundType" label="资金类型" rules={[{ required: true, message: '请选择资金类型' }]}>
-                <Radio.Group>
+                <Radio.Group onChange={() => form.setFieldValue('rechargeAccountId', undefined)}>
                   <Radio value="PUBLIC">对公</Radio>
                   <Radio value="PRIVATE">对私</Radio>
                 </Radio.Group>
               </Form.Item>
+              <Form.Item
+                name="rechargeAccountId"
+                label="打款收款账户"
+                tooltip="请把款项打到这张卡，并在转账备注里写上申请单号，方便对账"
+                rules={[{ required: true, message: '请选择打款收款账户' }]}
+              >
+                <Select
+                  placeholder={watchFund ? (visibleCards.length ? '请选择收款账户' : '暂无可用收款账户，请联系代理商') : '请先选择资金类型'}
+                  disabled={!watchFund || visibleCards.length === 0}
+                  optionFilterProp="label"
+                  showSearch
+                  options={visibleCards.map((c: any) => ({
+                    value: c.id,
+                    label: `${c.cardLabel || c.bankName || '收款卡'} · 尾号${(c.accountNo || '').slice(-4)}`,
+                  }))}
+                />
+              </Form.Item>
+              {selectedCard && (
+                <div style={{ marginBottom: 12, padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, fontSize: 13, lineHeight: 1.8 }}>
+                  <div>户名：{selectedCard.accountName || '—'}</div>
+                  <div>开户行：{selectedCard.bankName || '—'}</div>
+                  <div>
+                    账号：{selectedCard.accountNo || '—'}
+                    {selectedCard.accountNo && (
+                      <Typography.Text copyable={{ text: selectedCard.accountNo, tooltips: ['复制卡号', '已复制'] }} style={{ marginLeft: 6, fontSize: 12 }} />
+                    )}
+                  </div>
+                  {selectedCard.remark && <div style={{ color: '#8b97ae', fontSize: 12 }}>{selectedCard.remark}</div>}
+                </div>
+              )}
               <Form.Item name="remark" label="备注">
                 <Input.TextArea rows={2} placeholder="选填" />
               </Form.Item>

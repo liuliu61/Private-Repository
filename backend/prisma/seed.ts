@@ -16,6 +16,12 @@ async function main() {
     create: { code: 'SYSTEM_ACCESS', name: '系统访问', description: '允许登录系统并访问基础模块' },
   });
 
+  await prisma.permission.upsert({
+    where: { code: 'FINANCE_RECHARGE_ACCOUNT_MANAGE' },
+    update: {},
+    create: { code: 'FINANCE_RECHARGE_ACCOUNT_MANAGE', name: '收款账户管理', actionType: 'EDIT', description: '允许新增/编辑/停用收款银行卡并分配客户' },
+  });
+
   const financeConfirmPermission = await prisma.permission.upsert({
     where: { code: 'FINANCE_REBATE_CONFIRM' },
     update: {},

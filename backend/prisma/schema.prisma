@@ -782,6 +782,7 @@ model Organization {
   sourcingSetting       SourcingSetting?
   serviceOrders         ServiceOrder[]
   consumptionRecords    ConsumptionRecord[]
+  rechargeAccounts      RechargeAccountConfig[]
 
   @@index([parentId])
   @@index([type, status])
@@ -2324,6 +2325,11 @@ model RechargeRequest {
   costRebate         Decimal?              @map("cost_rebate") @db.Decimal(5, 2)
   remitAmount        Decimal?              @map("remit_amount") @db.Decimal(20, 2)
   portId             String?               @map("port_id") @db.VarChar(36)
+  rechargeAccountId  String?               @map("recharge_account_id") @db.VarChar(36)
+  rechargeCardLabel  String?               @map("recharge_card_label") @db.VarChar(60)
+  rechargeBankName   String?               @map("recharge_bank_name") @db.VarChar(100)
+  rechargeAccountName String?              @map("recharge_account_name") @db.VarChar(100)
+  rechargeAccountNo  String?               @map("recharge_account_no") @db.VarChar(50)
   remark             String?               @db.VarChar(255)
   status             RechargeRequestStatus @default(PENDING)
   agentUserId        String?               @map("agent_user_id") @db.VarChar(36)
@@ -2335,11 +2341,13 @@ model RechargeRequest {
   customerUser       CustomerUser          @relation("RechargeRequestCustomerUser", fields: [customerUserId], references: [id])
   promotionAccount   PromotionAccount      @relation(fields: [promotionAccountId], references: [id])
   port               Channel?              @relation(fields: [portId], references: [id])
+  rechargeAccount    RechargeAccountConfig? @relation(fields: [rechargeAccountId], references: [id], onDelete: SetNull)
   agentUser          AgentUser?            @relation("RechargeRequestAgentUser", fields: [agentUserId], references: [id])
 
   @@index([customerId, status])
   @@index([status, createdAt])
   @@index([promotionAccountId])
+  @@index([rechargeAccountId])
   @@map("recharge_requests")
 }
 
@@ -2449,7 +2457,8 @@ enum RechargeCardStatus {
 }
 
 model RechargeAccountConfig {
-  id          String                    @id @default(uuid()) @db.VarChar(36)
+  id             String                 @id @default(uuid()) @db.VarChar(36)
+  organizationId String?                @map("organization_id") @db.VarChar(36)
   configType  FundType                  @map("config_type")
   cardLabel   String?                   @map("card_label") @db.VarChar(60)
   accountName String?                   @map("account_name") @db.VarChar(100)
@@ -2461,18 +2470,27 @@ model RechargeAccountConfig {
   updatedBy   String?                   @map("updated_by") @db.VarChar(36)
   createdAt   DateTime                  @default(now()) @map("created_at")
   updatedAt   DateTime                  @updatedAt @map("updated_at")
+  organization Organization?            @relation(fields: [organizationId], references: [id])
   customers   RechargeAccountCustomer[]
+  requests    RechargeRequest[]
 
-  @@index([configType, status])
+  @@index([organizationId, configType, status])
+  @@index([accountNo])
   @@map("recharge_account_configs")
 }
 
 /// 银行卡与客户的分配关系：没有记录表示该卡对所有客户可见（公共卡）。
+enum RechargeAccountVisibleKind {
+  INCLUDE
+  EXCLUDE
+}
+
 model RechargeAccountCustomer {
-  id         String                @id @default(uuid()) @db.VarChar(36)
-  accountId  String                @map("account_id") @db.VarChar(36)
-  customerId String                @map("customer_id") @db.VarChar(36)
-  createdAt  DateTime              @default(now()) @map("created_at")
+  id         String                       @id @default(uuid()) @db.VarChar(36)
+  accountId  String                       @map("account_id") @db.VarChar(36)
+  customerId String                       @map("customer_id") @db.VarChar(36)
+  kind       RechargeAccountVisibleKind   @default(INCLUDE)
+  createdAt  DateTime                     @default(now()) @map("created_at")
   account    RechargeAccountConfig @relation(fields: [accountId], references: [id], onDelete: Cascade)
   customer   Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
 

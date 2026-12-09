@@ -26,7 +26,8 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
   const [cardSaving, setCardSaving] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [assigningCard, setAssigningCard] = useState<any>(null);
-  const [assignIds, setAssignIds] = useState<string[]>([]);
+  const [assignIncludeIds, setAssignIncludeIds] = useState<string[]>([]);
+  const [assignExcludeIds, setAssignExcludeIds] = useState<string[]>([]);
   const [assignSaving, setAssignSaving] = useState(false);
   const [cardForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
@@ -145,7 +146,8 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
 
   const openAssign = (card: any) => {
     setAssigningCard(card);
-    setAssignIds((card.customers || []).map((c: any) => c.id));
+    setAssignIncludeIds((card.customers || []).map((c: any) => c.id));
+    setAssignExcludeIds((card.excludedCustomers || []).map((c: any) => c.id));
     setAssignOpen(true);
   };
 
@@ -155,9 +157,19 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
     try {
       await apiRequest(`/portal/admin/recharge-accounts/${assigningCard.id}/customers`, token, {
         method: 'PUT',
-        body: JSON.stringify({ customerIds: assignIds }),
+        body: JSON.stringify({
+          includeCustomerIds: assignIncludeIds,
+          excludeCustomerIds: assignIncludeIds.length ? [] : assignExcludeIds,
+          expectedUpdatedAt: assigningCard.updatedAt,
+        }),
       });
-      message.success(assignIds.length ? '已分配客户' : '已设为公共卡');
+      message.success(
+        assignIncludeIds.length
+          ? `已设置为仅 ${assignIncludeIds.length} 个客户可见`
+          : assignExcludeIds.length
+            ? `公共卡，已排除 ${assignExcludeIds.length} 个客户`
+            : '已设为公共卡（全部客户可见）',
+      );
       setAssignOpen(false);
       fetchRechargeAccounts();
     } catch (e: any) { onError(e.message); } finally { setAssignSaving(false); }
@@ -169,11 +181,19 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
       render: (v: string) => <Tag color={v === 'PUBLIC' ? 'blue' : 'green'}>{v === 'PUBLIC' ? '对公' : '对私'}</Tag> },
     { title: '户名', dataIndex: 'accountName', key: 'accountName', width: 160, render: (v: string) => v || '-' },
     { title: '开户行', dataIndex: 'bankName', key: 'bankName', width: 180, render: (v: string) => v || '-' },
-    { title: '账号', dataIndex: 'accountNo', key: 'accountNo', width: 200, render: (v: string) => v || '-' },
+    { title: '账号', dataIndex: 'accountNo', key: 'accountNo', width: 220,
+      render: (v: string, r: any) => (v
+        ? <Space size={4}>
+            <span style={{ fontFamily: 'monospace' }}>{r.accountNoMasked || v}</span>
+            <Typography.Text copyable={{ text: v, tooltips: ['复制完整卡号', '已复制'] }} style={{ fontSize: 12 }} />
+          </Space>
+        : '-') },
     { title: '分配客户', key: 'customers', width: 220,
       render: (_: any, r: any) => (r.customers?.length
-        ? <Space size={4} wrap>{r.customers.slice(0, 2).map((c: any) => <Tag key={c.id}>{c.name}</Tag>)}{r.customers.length > 2 && <Tag>+{r.customers.length - 2}</Tag>}</Space>
-        : <Tag color="purple">公共卡（全部客户）</Tag>) },
+        ? <Space size={4} wrap>{r.customers.slice(0, 2).map((c: any) => <Tag key={c.id} color="blue">{c.name}</Tag>)}{r.customers.length > 2 && <Tag>+{r.customers.length - 2}</Tag>}</Space>
+        : r.excludedCustomers?.length
+          ? <Space size={4} wrap><Tag color="purple">公共卡</Tag><Tag>排除 {r.excludedCustomers.length} 人</Tag></Space>
+          : <Tag color="purple">公共卡（全部客户）</Tag>) },
     { title: '状态', dataIndex: 'status', key: 'status', width: 80,
       render: (v: string) => <Tag color={v === 'DISABLED' ? 'default' : 'green'}>{v === 'DISABLED' ? '停用' : '启用'}</Tag> },
     { title: '操作', key: 'action', width: 200,
@@ -281,7 +301,7 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
         {activeTab === 'recharge' && (
           <div>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-              维护收款银行卡并分配给客户。C 端客户点「钱包充值」时，只显示分配给自己的卡；未分配客户的卡作为公共卡对所有客户显示。
+              维护收款银行卡并按组织隔离分配给客户。C 端客户点「钱包充值」时，只显示本组织内分配给自己的卡；未分配的卡作为公共卡对所有客户显示，也可以单独排除某些客户。充值单会记录打款卡信息，历史可追溯。
             </Typography.Paragraph>
             <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <Button type="primary" icon={<PlusOutlined />} onClick={() => openCardModal()}>新增银行卡</Button>
@@ -320,14 +340,22 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
                     </Form.Item>
                   </Col>
                 </Row>
-                <Form.Item name="accountName" label="户名">
+                <Form.Item name="accountName" label="户名" rules={[{ required: true, message: '请填写开户户名' }]}>
                   <Input placeholder="开户名称" maxLength={100} />
                 </Form.Item>
                 <Form.Item name="bankName" label="开户行">
                   <Input placeholder="如：招商银行大连分行营业部" maxLength={100} />
                 </Form.Item>
-                <Form.Item name="accountNo" label="账号">
-                  <Input placeholder="银行卡号" maxLength={50} />
+                <Form.Item
+                  name="accountNo"
+                  label="账号"
+                  rules={[
+                    { required: true, message: '请填写银行账号' },
+                    { pattern: /^[\d\s-]{6,40}$/, message: '账号应为 6～40 位数字' },
+                  ]}
+                  normalize={(v: string) => (v || '').replace(/[\s-]/g, '')}
+                >
+                  <Input placeholder="银行卡号，可粘贴带空格的卡号" maxLength={50} />
                 </Form.Item>
                 <Form.Item name="remark" label="备注">
                   <Input placeholder="选填，会显示给客户" maxLength={200} />
@@ -357,20 +385,37 @@ export default function SettingsPanel({ token, onError }: SettingsPanelProps) {
               cancelText="取消"
               destroyOnClose
             >
-              <Typography.Paragraph type="secondary">
-                选中客户后，这张卡只对这些客户显示；一个客户可以同时看到多张卡。不选任何客户即为公共卡。
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+                两种用法选一种：填「指定可见」= 只有这些人能看到；留空则为公共卡，可在「排除」里去掉不想给的人。
               </Typography.Paragraph>
+              <div style={{ marginBottom: 6 }}>指定可见客户（非空时忽略排除名单）</div>
               <Select
                 mode="multiple"
                 allowClear
-                style={{ width: '100%' }}
-                placeholder="选择可见客户（不选=全部客户）"
-                value={assignIds}
-                onChange={(v) => setAssignIds(v)}
+                style={{ width: '100%', marginBottom: 16 }}
+                placeholder="不选=公共卡"
+                value={assignIncludeIds}
+                onChange={(v) => setAssignIncludeIds(v)}
                 optionFilterProp="label"
                 showSearch
                 maxTagCount="responsive"
                 options={customers.map((c: any) => ({ value: c.id, label: `${c.name}${c.customerCode ? `（${c.customerCode}）` : ''}` }))}
+              />
+              <div style={{ marginBottom: 6 }}>排除客户（仅公共卡生效）</div>
+              <Select
+                mode="multiple"
+                allowClear
+                disabled={assignIncludeIds.length > 0}
+                style={{ width: '100%' }}
+                placeholder={assignIncludeIds.length ? '已设置指定可见，排除名单不生效' : '这些客户看不到这张卡'}
+                value={assignExcludeIds}
+                onChange={(v) => setAssignExcludeIds(v)}
+                optionFilterProp="label"
+                showSearch
+                maxTagCount="responsive"
+                options={customers
+                  .filter((c: any) => !assignIncludeIds.includes(c.id))
+                  .map((c: any) => ({ value: c.id, label: `${c.name}${c.customerCode ? `（${c.customerCode}）` : ''}` }))}
               />
             </Modal>
           </div>

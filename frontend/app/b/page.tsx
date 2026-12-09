@@ -226,6 +226,14 @@ export default function AgentPortalPage() {
                       { title: '提交人', dataIndex: 'submitterName' },
                       { title: '推广账户', dataIndex: 'promotionAccountName' },
                       { title: '申请金额', dataIndex: 'amount', render: (v: string) => <b>¥{v}</b> },
+                      {
+                        title: '收款账户',
+                        render: (_: any, r: any) => (r.rechargeAccountNo
+                          ? <div style={{ lineHeight: 1.5 }}>
+                              <div>{r.rechargeCardLabel || r.rechargeBankName || '收款卡'}</div>
+                              <div style={{ fontSize: 12, color: '#8b97ae' }}>尾号 {String(r.rechargeAccountNo).slice(-4)} · {r.rechargeAccountName || '—'}</div>
+                            </div>
+                          : <span style={{ color: '#8b97ae', fontSize: 12 }}>未指定（历史单）</span>) },
                       { title: '端口', dataIndex: 'portName', render: (v: string) => v || '—' },
                       { title: '备注', dataIndex: 'remark', render: (v: string) => v || '—' },
                       { title: '状态', dataIndex: 'statusLabel', render: (v: string, r: any) => <Tag color={statusColor(r.status)}>{v}</Tag> },
@@ -369,6 +377,19 @@ export default function AgentPortalPage() {
               <Descriptions.Item label="资金类型"><Tag color={currentReq.fundType === 'PUBLIC' ? 'blue' : 'green'}>{currentReq.fundType === 'PUBLIC' ? '对公' : '对私'}</Tag></Descriptions.Item>
               <Descriptions.Item label="申请金额"><b style={{ color: '#a5b8ff' }}>¥{currentReq.amount}</b></Descriptions.Item>
               <Descriptions.Item label="申请时间">{new Date(currentReq.createdAt).toLocaleString('zh-CN')}</Descriptions.Item>
+              <Descriptions.Item label="收款账户" span={2}>
+                {currentReq.rechargeAccountNo ? (
+                  <div style={{ lineHeight: 1.7 }}>
+                    <div>{currentReq.rechargeCardLabel ? `${currentReq.rechargeCardLabel} · ` : ''}{currentReq.rechargeBankName || '—'}</div>
+                    <div>户名：{currentReq.rechargeAccountName || '—'}</div>
+                    <div>
+                      账号：{currentReq.rechargeAccountNo}
+                      <Typography.Text copyable={{ text: currentReq.rechargeAccountNo, tooltips: ['复制卡号', '已复制'] }} style={{ marginLeft: 6, fontSize: 12 }} />
+                    </div>
+                    <div style={{ fontSize: 12, color: '#e0a75e' }}>确认前请核对款项确实到账这张卡</div>
+                  </div>
+                ) : <span style={{ color: '#8b97ae' }}>该申请未指定收款账户（旧版本提交）</span>}
+              </Descriptions.Item>
               {currentReq.remark ? <Descriptions.Item label="备注" span={2}>{currentReq.remark}</Descriptions.Item> : null}
             </Descriptions>
             <Form form={form} layout="vertical" onFinish={confirmRecharge} requiredMark={false}>

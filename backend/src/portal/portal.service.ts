@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { AccessScopeService } from '../common/access-scope.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 
 export interface PortalPayload {
@@ -24,6 +25,8 @@ export interface PortalPayload {
   portal: 'C' | 'B';
   customerId?: string;
   agentUserId?: string;
+  /** 由 OrganizationContextInterceptor 按 x-organization-id 注入 */
+  organizationId?: string;
 }
 
 const INVOICE_STATUS_LABEL: Record<string, string> = {
@@ -62,7 +65,7 @@ const OPERATION_LOG_LABEL: Record<string, string> = {
 
 @Injectable()
 export class PortalService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly scope: AccessScopeService) {}
 
   // ==================== 登录 ====================
 
@@ -254,7 +257,10 @@ export class PortalService {
     };
   }
 
-  async cCreateRechargeRequest(payload: PortalPayload, dto: { promotionAccountId: string; amount: string; fundType?: string; remark?: string }) {
+  async cCreateRechargeRequest(
+    payload: PortalPayload,
+    dto: { promotionAccountId: string; amount: string; fundType?: string; remark?: string; rechargeAccountId?: string },
+  ) {
     const customerId = payload.customerId!;
     const amount = toMoney(dto.amount, '充值金额');
     if (amount.lte(0)) throw new BadRequestException('充值金额必须大于 0');
@@ -281,6 +287,27 @@ export class PortalService {
     if (fundBalance.lt(deduction)) {
       throw new BadRequestException(`钱包${fundType === 'PUBLIC' ? '对公' : '对私'}余额不足（预计扣款 ¥${moneyToString(deduction)}，当前余额 ¥${moneyToString(fundBalance)}），请联系销售充值钱包后再提交充值单`);
     }
+    // 收款账户必选，并校验对当前客户可见（组织、分配名单、启停）
+    if (!dto.rechargeAccountId) throw new BadRequestException('请选择打款使用的收款账户');
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { agentId: true } });
+    const card = await this.prisma.rechargeAccountConfig.findFirst({
+      where: {
+        id: dto.rechargeAccountId,
+        status: 'ENABLED',
+        organizationId: customer?.agentId ?? null,
+        OR: [
+          { customers: { none: {} } },
+          { customers: { some: { customerId, kind: 'INCLUDE' } } },
+          {
+            AND: [
+              { customers: { none: { kind: 'INCLUDE' } } },
+              { customers: { none: { customerId, kind: 'EXCLUDE' } } },
+            ],
+          },
+        ],
+      },
+    });
+    if (!card) throw new BadRequestException('所选收款账户不可用，请刷新后重新选择');
     const row = await this.prisma.rechargeRequest.create({
       data: {
         requestNo: this.generateNo('RQ'),
@@ -289,6 +316,11 @@ export class PortalService {
         promotionAccountId: account.id,
         amount,
         fundType,
+        rechargeAccountId: card.id,
+        rechargeCardLabel: card.cardLabel,
+        rechargeBankName: card.bankName,
+        rechargeAccountName: card.accountName,
+        rechargeAccountNo: card.accountNo,
         remark: dto.remark || null,
         status: RechargeRequestStatus.PENDING,
       },
@@ -826,45 +858,135 @@ export class PortalService {
     };
   }
 
-  /** 权限：超管或系统管理 */
+  /** 权限：超管、系统管理，或单独的收款账户管理权限 */
   private assertRechargeAdmin(payload: any) {
-    if (!payload?.roles?.includes('SUPER_ADMIN') && !payload?.permissions?.includes('SYSTEM_MANAGE')) {
+    if (
+      !payload?.roles?.includes('SUPER_ADMIN') &&
+      !payload?.roles?.includes('ADMIN') &&
+      !payload?.permissions?.includes('SYSTEM_MANAGE') &&
+      !payload?.permissions?.includes('FINANCE_RECHARGE_ACCOUNT_MANAGE')
+    ) {
       throw new ForbiddenException('无权限配置收款账户');
     }
   }
 
-  /** 管理员：全部银行卡（含已分配客户） */
+  private rechargeContext(payload: any) {
+    return {
+      sub: payload?.sub || '',
+      username: payload?.username || '',
+      roles: payload?.roles || [],
+      permissions: payload?.permissions || [],
+      organizationId: payload?.organizationId,
+    };
+  }
+
+  /** 管理端可见组织范围：undefined 表示超管不限 */
+  private async rechargeAdminOrgIds(payload: any): Promise<string[] | undefined> {
+    return this.scope.getOrganizationIds(this.rechargeContext(payload));
+  }
+
+  /** 单卡操作前校验组织归属，防止跨组织改卡 */
+  private async assertCardAccess(organizationId: string | null, payload: any) {
+    const ids = await this.rechargeAdminOrgIds(payload);
+    if (!ids) return;
+    if (!organizationId || !ids.includes(organizationId)) throw new ForbiddenException('无权操作其他组织的收款账户');
+  }
+
+  /** 账号去空格/横线，只保留数字 */
+  private normalizeAccountNo(value?: string | null): string {
+    return String(value || '').replace(/[\s-]/g, '');
+  }
+
+  /** 卡号校验：6～40 位数字；户名与账号必填 */
+  private normalizeCardPayload(dto: any) {
+    const accountName = String(dto?.accountName || '').trim();
+    const accountNo = this.normalizeAccountNo(dto?.accountNo);
+    if (!accountName) throw new BadRequestException('请填写开户户名');
+    if (!accountNo) throw new BadRequestException('请填写银行账号');
+    if (!/^\d{6,40}$/.test(accountNo)) throw new BadRequestException('银行账号格式不正确（应为 6～40 位数字）');
+    return { accountName, accountNo };
+  }
+
+  /** 同组织内不允许「同户名 + 同账号」重复 */
+  private async assertCardUnique(organizationId: string | null, accountName: string, accountNo: string, excludeId?: string) {
+    const dup = await this.prisma.rechargeAccountConfig.findFirst({
+      where: {
+        organizationId: organizationId ?? null,
+        accountName,
+        accountNo,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true, cardLabel: true },
+    });
+    if (dup) throw new BadRequestException(`已存在相同账号的银行卡${dup.cardLabel ? `（${dup.cardLabel}）` : ''}，请勿重复添加`);
+  }
+
+  private maskAccountNo(accountNo?: string | null) {
+    const value = String(accountNo || '');
+    if (!value) return '';
+    return value.length <= 4 ? value : `${'*'.repeat(Math.min(8, value.length - 4))}${value.slice(-4)}`;
+  }
+
+  /** 管理员：全部银行卡（含可见/排除客户） */
   async listRechargeAccounts(payload: any) {
     this.assertRechargeAdmin(payload);
+    const orgIds = await this.rechargeAdminOrgIds(payload);
     const rows = await this.prisma.rechargeAccountConfig.findMany({
+      where: payload?.organizationId
+        ? { organizationId: payload.organizationId }
+        : orgIds
+          ? { organizationId: { in: orgIds } }
+          : {},
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: { customers: { include: { customer: { select: { id: true, name: true } } } } },
     });
     return rows.map((r) => ({
       id: r.id,
+      organizationId: r.organizationId,
       configType: r.configType,
       cardLabel: r.cardLabel,
       accountName: r.accountName,
       bankName: r.bankName,
       accountNo: r.accountNo,
+      accountNoMasked: this.maskAccountNo(r.accountNo),
       remark: r.remark,
       status: r.status,
       sortOrder: r.sortOrder,
-      customers: (r.customers || []).map((c) => ({ id: c.customer.id, name: c.customer.name })),
+      updatedAt: r.updatedAt,
+      customers: (r.customers || []).filter((c) => c.kind === 'INCLUDE').map((c) => ({ id: c.customer.id, name: c.customer.name })),
+      excludedCustomers: (r.customers || []).filter((c) => c.kind === 'EXCLUDE').map((c) => ({ id: c.customer.id, name: c.customer.name })),
     }));
   }
 
   /**
-   * C 端：当前客户可见的银行卡。
-   * 未分配任何客户的卡视为公共卡，所有客户可见；已分配的只对对应客户可见。
+   * C 端：当前客户可见的银行卡（按客户所属组织隔离）。
+   * - 没有任何分配记录：公共卡，全组织可见
+   * - 有 INCLUDE 记录：只对名单内客户可见
+   * - 只有 EXCLUDE 记录：除名单外都可见
    */
   async cRechargeAccounts(payload?: PortalPayload) {
     const customerId = payload?.customerId;
+    const customer = customerId
+      ? await this.prisma.customer.findUnique({ where: { id: customerId }, select: { agentId: true } })
+      : null;
+    const organizationId = customer?.agentId ?? null;
     const rows = await this.prisma.rechargeAccountConfig.findMany({
       where: {
         status: 'ENABLED',
+        ...(organizationId ? { organizationId } : { organizationId: null }),
         ...(customerId
-          ? { OR: [{ customers: { none: {} } }, { customers: { some: { customerId } } }] }
+          ? {
+              OR: [
+                { customers: { none: {} } },
+                { customers: { some: { customerId, kind: 'INCLUDE' } } },
+                {
+                  AND: [
+                    { customers: { none: { kind: 'INCLUDE' } } },
+                    { customers: { none: { customerId, kind: 'EXCLUDE' } } },
+                  ],
+                },
+              ],
+            }
           : { customers: { none: {} } }),
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -883,20 +1005,24 @@ export class PortalService {
   /** 管理员：新增银行卡 */
   async adminCreateRechargeAccount(payload: any, dto: any) {
     this.assertRechargeAdmin(payload);
-    const configType = dto?.configType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE';
+    const { accountName, accountNo } = this.normalizeCardPayload(dto);
+    const organizationId = await this.scope.resolveOrganizationId(this.rechargeContext(payload), dto?.organizationId || undefined);
+    await this.assertCardUnique(organizationId, accountName, accountNo);
     const created = await this.prisma.rechargeAccountConfig.create({
       data: {
-        configType,
+        organizationId,
+        configType: dto?.configType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE',
         cardLabel: dto?.cardLabel?.trim() || null,
-        accountName: dto?.accountName?.trim() || null,
+        accountName,
         bankName: dto?.bankName?.trim() || null,
-        accountNo: dto?.accountNo?.trim() || null,
+        accountNo,
         remark: dto?.remark?.trim() || null,
         status: dto?.status === 'DISABLED' ? 'DISABLED' : 'ENABLED',
         sortOrder: Number.isFinite(Number(dto?.sortOrder)) ? Number(dto.sortOrder) : 0,
-        updatedBy: payload?.userId || payload?.sub || null,
+        updatedBy: payload?.sub || null,
       },
     });
+    await this.logOperation(payload?.username || '管理员', OperationLogType.OTHER, '收款银行卡', created.id, `新增银行卡${created.cardLabel ? `「${created.cardLabel}」` : ''} 尾号${accountNo.slice(-4)}`);
     return { success: true, id: created.id };
   }
 
@@ -905,48 +1031,92 @@ export class PortalService {
     this.assertRechargeAdmin(payload);
     const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('银行卡不存在');
+    await this.assertCardAccess(existing.organizationId, payload);
+    const { accountName, accountNo } = this.normalizeCardPayload({
+      accountName: dto?.accountName ?? existing.accountName,
+      accountNo: dto?.accountNo ?? existing.accountNo,
+    });
+    await this.assertCardUnique(existing.organizationId, accountName, accountNo, id);
     await this.prisma.rechargeAccountConfig.update({
       where: { id },
       data: {
         ...(dto?.configType ? { configType: dto.configType === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE' } : {}),
         ...(dto?.cardLabel !== undefined ? { cardLabel: dto.cardLabel?.trim() || null } : {}),
-        ...(dto?.accountName !== undefined ? { accountName: dto.accountName?.trim() || null } : {}),
+        accountName,
         ...(dto?.bankName !== undefined ? { bankName: dto.bankName?.trim() || null } : {}),
-        ...(dto?.accountNo !== undefined ? { accountNo: dto.accountNo?.trim() || null } : {}),
+        accountNo,
         ...(dto?.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
         ...(dto?.status ? { status: dto.status === 'DISABLED' ? 'DISABLED' : 'ENABLED' } : {}),
         ...(dto?.sortOrder !== undefined && Number.isFinite(Number(dto.sortOrder)) ? { sortOrder: Number(dto.sortOrder) } : {}),
-        updatedBy: payload?.userId || payload?.sub || null,
+        updatedBy: payload?.sub || null,
       },
     });
+    await this.logOperation(payload?.username || '管理员', OperationLogType.OTHER, '收款银行卡', id, `编辑银行卡${existing.cardLabel ? `「${existing.cardLabel}」` : ''} 尾号${accountNo.slice(-4)}`);
     return { success: true };
   }
 
-  /** 管理员：删除银行卡（分配关系级联删除） */
+  /** 管理员：删除银行卡；已被充值单引用的禁止删除，只能停用 */
   async adminDeleteRechargeAccount(payload: any, id: string) {
     this.assertRechargeAdmin(payload);
     const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('银行卡不存在');
+    await this.assertCardAccess(existing.organizationId, payload);
+    const used = await this.prisma.rechargeRequest.count({ where: { rechargeAccountId: id } });
+    if (used > 0) {
+      throw new BadRequestException(`该卡已被 ${used} 笔充值申请使用，不能删除；如需停止使用请改为「停用」`);
+    }
     await this.prisma.rechargeAccountConfig.delete({ where: { id } });
+    await this.logOperation(payload?.username || '管理员', OperationLogType.OTHER, '收款银行卡', id, `删除银行卡${existing.cardLabel ? `「${existing.cardLabel}」` : ''}`);
     return { success: true };
   }
 
-  /** 管理员：把银行卡分配给若干客户；传空数组表示改为公共卡 */
-  async adminAssignRechargeAccount(payload: any, id: string, customerIds: string[]) {
+  /**
+   * 管理员：设置卡的可见客户。
+   * includeCustomerIds 非空 = 只对这些客户可见；为空 = 公共卡。
+   * excludeCustomerIds 仅在公共卡时生效，表示这些客户看不到。
+   */
+  async adminAssignRechargeAccount(payload: any, id: string, dto: any) {
     this.assertRechargeAdmin(payload);
     const existing = await this.prisma.rechargeAccountConfig.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('银行卡不存在');
-    const ids = Array.from(new Set((customerIds || []).filter(Boolean)));
+    await this.assertCardAccess(existing.organizationId, payload);
+
+    const includeIds = Array.from(new Set<string>((dto?.includeCustomerIds || []).filter(Boolean)));
+    const excludeIds = Array.from(new Set<string>((dto?.excludeCustomerIds || []).filter(Boolean))).filter((cid) => !includeIds.includes(cid));
+
+    if (dto?.expectedUpdatedAt && new Date(dto.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()) {
+      throw new ConflictException('这张卡的分配刚被其他管理员修改，请关闭窗口刷新后重试');
+    }
+
+    const allIds = [...includeIds, ...excludeIds];
+    if (allIds.length > 0) {
+      const customers = await this.prisma.customer.findMany({
+        where: { id: { in: allIds } },
+        select: { id: true, agentId: true },
+      });
+      if (customers.length !== allIds.length) throw new BadRequestException('部分客户不存在或已删除，请刷新客户列表后重试');
+      if (existing.organizationId && customers.some((c) => c.agentId && c.agentId !== existing.organizationId)) {
+        throw new BadRequestException('所选客户不属于这张卡的组织，不能分配');
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.rechargeAccountCustomer.deleteMany({ where: { accountId: id } });
-      if (ids.length > 0) {
-        await tx.rechargeAccountCustomer.createMany({
-          data: ids.map((customerId) => ({ accountId: id, customerId })),
-          skipDuplicates: true,
-        });
-      }
+      const rows = [
+        ...includeIds.map((customerId) => ({ accountId: id, customerId, kind: 'INCLUDE' as const })),
+        ...excludeIds.map((customerId) => ({ accountId: id, customerId, kind: 'EXCLUDE' as const })),
+      ];
+      if (rows.length > 0) await tx.rechargeAccountCustomer.createMany({ data: rows, skipDuplicates: true });
+      await tx.rechargeAccountConfig.update({ where: { id }, data: { updatedAt: new Date() } });
     });
-    return { success: true, count: ids.length };
+    await this.logOperation(
+      payload?.username || '管理员',
+      OperationLogType.OTHER,
+      '收款银行卡',
+      id,
+      `更新可见客户：指定 ${includeIds.length} 人，排除 ${excludeIds.length} 人`,
+    );
+    return { success: true, includeCount: includeIds.length, excludeCount: excludeIds.length };
   }
 
   async bRejectRecharge(agentUserId: string, requestId: string, dto: { reason: string }) {
@@ -1289,6 +1459,12 @@ export class PortalService {
       costRebate: r.costRebate ? moneyToString(r.costRebate) : null,
       remitAmount: r.remitAmount ? moneyToString(r.remitAmount) : null,
       remark: r.remark,
+      rechargeAccountId: r.rechargeAccountId || null,
+      rechargeCardLabel: r.rechargeCardLabel || null,
+      rechargeBankName: r.rechargeBankName || null,
+      rechargeAccountName: r.rechargeAccountName || null,
+      rechargeAccountNo: r.rechargeAccountNo || null,
+      rechargeAccountNoMasked: this.maskAccountNo(r.rechargeAccountNo),
       status: r.status,
       statusLabel: REQUEST_STATUS_LABEL[r.status] || r.status,
       agentName: r.agentUser?.displayName || null,
