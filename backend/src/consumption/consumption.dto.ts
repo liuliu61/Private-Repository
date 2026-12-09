@@ -1,13 +1,14 @@
 import { IsDateString, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class ConsumptionListQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page = 1;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize = 50;
-  @IsOptional() @IsUUID('4') customerId?: string;
-  @IsOptional() @IsUUID('4') adAccountId?: string;
-  @IsOptional() @IsDateString() startDate?: string;
-  @IsOptional() @IsDateString() endDate?: string;
+  // 前端清空筛选时可能传来空串，统一转成 undefined，否则 IsDateString/IsUUID 会直接报格式错误
+  @IsOptional() @Transform(({ value }) => (value === '' ? undefined : value)) @IsUUID('4') customerId?: string;
+  @IsOptional() @Transform(({ value }) => (value === '' ? undefined : value)) @IsUUID('4') adAccountId?: string;
+  @IsOptional() @Transform(({ value }) => (value === '' ? undefined : value)) @IsDateString() startDate?: string;
+  @IsOptional() @Transform(({ value }) => (value === '' ? undefined : value)) @IsDateString() endDate?: string;
 }
 
 export class CreateConsumptionDto {

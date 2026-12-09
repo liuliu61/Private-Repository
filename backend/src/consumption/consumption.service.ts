@@ -51,10 +51,19 @@ export class ConsumptionService {
     };
   }
 
-  async overview(context: AccessContext) {
+  async overview(query: ConsumptionListQueryDto, context: AccessContext) {
     this.assertViewPermission(context);
     const orgIds = await this.scope.getOrganizationIds(context);
-    const where: Prisma.ConsumptionRecordWhereInput = orgIds ? { organizationId: { in: orgIds } } : {};
+    const where: Prisma.ConsumptionRecordWhereInput = {
+      ...(orgIds ? { organizationId: { in: orgIds } } : {}),
+      ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(query.startDate || query.endDate ? {
+        consumptionDate: {
+          ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
+          ...(query.endDate ? { lte: new Date(`${query.endDate.slice(0, 10)}T23:59:59.999`) } : {}),
+        },
+      } : {}),
+    };
 
     const [totalSummary, customerTop, dailyTrend] = await this.prisma.$transaction([
       this.prisma.consumptionRecord.aggregate({
@@ -95,7 +104,7 @@ export class ConsumptionService {
         customerId: item.customerId,
         customerName: customerMap.get(item.customerId) || '未知客户',
         creditAmount: item._sum?.creditAmount?.toString() || '0',
-        profitAmount: item._sum?.profitAmount?.toString() || '0',
+        profit: item._sum?.profitAmount?.toString() || '0',
       })),
       dailyTrend: dailyTrend.map((item) => ({
         date: item.consumptionDate.toISOString().split('T')[0],

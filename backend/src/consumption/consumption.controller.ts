@@ -11,8 +11,8 @@ export class ConsumptionController {
   constructor(private readonly service: ConsumptionService) {}
 
   @Get('overview')
-  overview(@Req() r: AuthenticatedRequest) {
-    return this.service.overview(r.user);
+  overview(@Query() query: ConsumptionListQueryDto, @Req() r: AuthenticatedRequest) {
+    return this.service.overview(query, r.user);
   }
 
   @Get('records')

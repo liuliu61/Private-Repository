@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import dayjs, { type Dayjs } from 'dayjs';
 import { apiRequest } from '../utils/api';
 import { Alert, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 
@@ -30,7 +31,12 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
   const [modalOpen, setModalOpen] = useState(false);
   const [localCustomers, setLocalCustomers] = useState<Customer[]>(propCustomers);
   const [filterCustomer, setFilterCustomer] = useState<string>();
-  const [filterDate, setFilterDate] = useState<[string, string] | null>(null);
+  // 默认近 7 天（含今天），进页面即自动查询，不用先选日期
+  const defaultRange = (): [string, string] => [
+    dayjs().subtract(6, 'day').format('YYYY-MM-DD'),
+    dayjs().format('YYYY-MM-DD'),
+  ];
+  const [filterDate, setFilterDate] = useState<[string, string]>(defaultRange);
   const [form] = Form.useForm();
 
   useEffect(() => {
@@ -51,11 +57,15 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
     try {
       const params = new URLSearchParams({ page: '1', pageSize: '100' });
       if (filterCustomer) params.set('customerId', filterCustomer);
-      if (filterDate?.[0]) params.set('startDate', filterDate[0]);
-      if (filterDate?.[1]) params.set('endDate', filterDate[1]);
+      if (filterDate[0]) params.set('startDate', filterDate[0]);
+      if (filterDate[1]) params.set('endDate', filterDate[1]);
+      const ovParams = new URLSearchParams();
+      if (filterCustomer) ovParams.set('customerId', filterCustomer);
+      if (filterDate[0]) ovParams.set('startDate', filterDate[0]);
+      if (filterDate[1]) ovParams.set('endDate', filterDate[1]);
       const [listData, ov] = await Promise.all([
         apiRequest<{ items: ConsumptionRecord[] }>(`/consumption/records?${params.toString()}`, token),
-        apiRequest<Overview>('/consumption/overview', token),
+        apiRequest<Overview>(`/consumption/overview?${ovParams.toString()}`, token),
       ]);
       setRecords(listData.items);
       setOverview(ov);
@@ -98,7 +108,14 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <Space wrap>
           <Select style={{ width: 240 }} placeholder="按客户筛选" value={filterCustomer} onChange={setFilterCustomer} allowClear options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
-          <DatePicker.RangePicker format="YYYY年MM月DD日" onChange={(_, dateStrings) => setFilterDate(dateStrings[0] && dateStrings[1] ? [dateStrings[0], dateStrings[1]] : null)} />
+          <DatePicker.RangePicker
+            format="YYYY年MM月DD日"
+            value={[dayjs(filterDate[0]) as Dayjs, dayjs(filterDate[1]) as Dayjs]}
+            allowClear={false}
+            onChange={(_, dateStrings) => {
+              if (dateStrings[0] && dateStrings[1]) setFilterDate([dateStrings[0], dateStrings[1]]);
+            }}
+          />
         </Space>
 
         {overview && (
