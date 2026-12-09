@@ -271,10 +271,36 @@ h1 {
     12px 0 48px rgba(2, 6, 20, 0.45);
 }
 
-.admin-shell > .ant-layout-sider > .ant-menu {
-  height: calc(100vh - 72px);
+/* antd 的 Menu 实际挂在 .ant-layout-sider-children 里，不是 Sider 的直接子节点，
+   之前用 ">" 选择器没命中，菜单撑出视口后被 Sider 的 overflow:hidden 裁掉且无法滚动。
+   这里改成 flex 纵向布局 + 菜单区独立滚动，展开全部子菜单也能上下滑。 */
+.admin-shell > .ant-layout-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.admin-shell > .ant-layout-sider .ant-layout-sider-children > .ant-menu {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.admin-shell > .ant-layout-sider .ant-layout-sider-children > .ant-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-shell > .ant-layout-sider .ant-layout-sider-children > .ant-menu::-webkit-scrollbar-thumb {
+  background: rgba(110, 168, 255, 0.28);
+  border-radius: 3px;
+}
+
+.admin-shell > .ant-layout-sider .ant-layout-sider-children > .ant-menu::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 168, 255, 0.45);
 }
 
 .admin-shell .ant-menu-sub.ant-menu-inline {
@@ -297,6 +323,7 @@ h1 {
 /* 侧栏品牌 */
 .system-brand {
   height: 72px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 11px;
