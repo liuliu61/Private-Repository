@@ -66,6 +66,16 @@ async function indexes() {
   return new Set(rows.map((r) => r.name || r.NAME));
 }
 
+async function constraintExists(table, name) {
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT COUNT(*) AS cnt FROM information_schema.TABLE_CONSTRAINTS
+      WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY'`,
+    table,
+    name,
+  );
+  return Number(rows[0]?.cnt || rows[0]?.CNT || 0) > 0;
+}
+
 async function main() {
   const existing = await columns();
 
@@ -83,14 +93,14 @@ async function main() {
     ok('已新增 receive_record_id 索引');
   }
 
-  if (!(await indexes()).has('invoice_tasks_receive_record_id_fkey')) {
+  if (!(await constraintExists('invoice_tasks', 'invoice_tasks_receive_record_id_fkey'))) {
     await prisma.$executeRawUnsafe(
       'ALTER TABLE `invoice_tasks` ADD CONSTRAINT `invoice_tasks_receive_record_id_fkey` FOREIGN KEY (`receive_record_id`) REFERENCES `receive_records`(`id`) ON DELETE SET NULL ON UPDATE CASCADE',
     );
     ok('已新增 receive_record_id 外键');
   }
 
-  info('完成：可重复执行，不会重复加列/加索引');
+  info('完成：可重复执行，不会重复加列/索引/外键');
 }
 
 main()
