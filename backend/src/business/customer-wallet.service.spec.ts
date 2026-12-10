@@ -55,13 +55,15 @@ function createFixture(withWallet = true) {
   return { service: new CustomerWalletService(prisma, scope), context, wallets, walletTransactions };
 }
 
-test('客户钱包创建、查询和多推广账户聚合', async () => {
+test('客户钱包创建与查询（集团余额按授信已用+垫款未还口径）', async () => {
   const fixture = createFixture(false);
   const created = await fixture.service.create({ customerId, walletName: '客户A钱包' }, fixture.context);
   assert.equal(created.unit, AccountUnit.CNY);
   const detail = await fixture.service.getById(fixture.wallets[0].id, fixture.context);
-  assert.equal(detail.groupBalance, '50000.00');
-  assert.equal(detail.totalBalance, '50000.00');
+  // 集团余额口径：授信已使用 + 垫款未还，不再汇总推广账户余额
+  assert.equal(detail.groupBalance, '0.00');
+  assert.equal(detail.totalBalance, '0.00');
+  assert.equal(detail.cashBalance, '0.00');
 });
 
 test('授信余额和可用余额使用Decimal计算', async () => {

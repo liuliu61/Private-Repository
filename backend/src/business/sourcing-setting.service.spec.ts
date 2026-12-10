@@ -13,7 +13,7 @@ test('外采配置默认关闭客户钱包联动并可审计更新', async () =>
     auditLog: { create: async () => undefined },
     $transaction: async (callback: any) => callback(prisma),
   };
-  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => ['org-a'], assertOrganizationAccess: async () => undefined };
+  const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => ['org-a'], assertOrganizationAccess: async () => undefined, resolveOrganizationId: async (_context: any, requested?: string) => requested || 'org-a' };
   const service = new SourcingSettingService(prisma, scope);
   const context: any = { sub: 'user-a', roles: ['FINANCE'], permissions: ['PROCUREMENT_SETTING_EDIT', 'PROCUREMENT_VIEW'] };
   assert.equal((await service.get({}, context)).useCustomerWallet, false);

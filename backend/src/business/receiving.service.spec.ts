@@ -31,7 +31,12 @@ function fixture() {
       update: async ({ where: { id }, data }: any) => { const row = receives.find((item) => item.id === id); Object.assign(row, data); return row; },
     },
     receivePosting: { create: async ({ data }: any) => ({ id: 'posting-1', postingNo: 'RP-1', ...data }) },
-    receiveRecordDetail: { create: async ({ data }: any) => { const row = { id: `detail-${receiveDetails.length + 1}`, ...data }; receiveDetails.push(row); return row; } },
+    receiveRecordDetail: {
+      create: async ({ data }: any) => { const row = { id: `detail-${receiveDetails.length + 1}`, ...data }; receiveDetails.push(row); return row; },
+      deleteMany: async ({ where }: any) => { for (let index = receiveDetails.length - 1; index >= 0; index -= 1) { if (receiveDetails[index].receiveRecordId === where.receiveRecordId) receiveDetails.splice(index, 1); } },
+    },
+    serviceFeeConfig: { findUnique: async () => null },
+    customerInvoiceProfile: { findFirst: async () => null },
     invoiceTask: { create: async ({ data }: any) => { const row = { id: `task-${invoiceTasks.length + 1}`, ...data }; invoiceTasks.push(row); return row; } },
     receiveServiceFee: { create: async ({ data }: any) => ({ id: 'fee-1', ...data }) },
     auditLog: { create: async () => undefined },
@@ -69,7 +74,7 @@ test('付款30000、服务费2000时V钱包只入账28000，对公/对私按明�
   const posted = await f.service.confirmReceiveRecord(confirmed.receiveRecord.id, { serviceFeeAmount: '2000.00', details: [{ type: 'PUBLIC', amount: '18000.00' }, { type: 'PRIVATE', amount: '12000.00' }] }, context);
   assert.equal(posted.receiveRecord.walletCreditAmount, '28000.00');
   assert.equal(posted.receiveRecord.invoiceEligibleAmount, '0.00');
-  assert.equal(posted.receiveRecord.unBillingAmount, '0.00');
+  assert.equal(posted.receiveRecord.unBillingAmount, '18000.00');
   assert.equal(posted.receiveRecord.billingAmount, '0.00');
   assert.equal(posted.receiveRecord.billedAmount, '0.00');
   assert.equal(posted.receiveRecord.postedAmount, '28000.00');
