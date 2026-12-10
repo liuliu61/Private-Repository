@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, RechargeRequestStatus } from '@prisma/client';
+import { Prisma, PromotionTransactionBusinessType, RechargeRequestStatus } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsumptionListQueryDto, CreateConsumptionDto } from './consumption.dto';
@@ -8,31 +8,38 @@ import { ConsumptionListQueryDto, CreateConsumptionDto } from './consumption.dto
 export class ConsumptionService {
   constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService) {}
 
-  /** 消耗数据直接取自已确认的充值单，无需手工录入 */
+  /** 消耗数据直接取自客户账户币到账流水（含 C 端确认充值与后台手工充值），无需手工录入 */
   private async derivedRows(query: ConsumptionListQueryDto, context: AccessContext) {
     const orgIds = await this.scope.getOrganizationIds(context);
     const endDate = query.endDate ? new Date(`${query.endDate.slice(0, 10)}T23:59:59.999`) : undefined;
-    const requests = await this.prisma.rechargeRequest.findMany({
+    const occurredAt = {
+      ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
+      ...(endDate ? { lte: endDate } : {}),
+    };
+    const requests = await this.prisma.promotionTransaction.findMany({
       where: {
-        status: RechargeRequestStatus.CONFIRMED,
-        ...(orgIds ? { customer: { agentId: { in: orgIds } } } : {}),
-        ...(query.customerId ? { customerId: query.customerId } : {}),
-        ...(query.startDate || endDate ? {
-          OR: [
-            { confirmedAt: { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(endDate ? { lte: endDate } : {}) } },
-            { confirmedAt: null, createdAt: { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(endDate ? { lte: endDate } : {}) } },
-          ],
-        } : {}),
+        businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT,
+        ...(query.startDate || endDate ? { occurredAt } : {}),
+        promotionAccount: {
+          ...(query.customerId ? { customerId: query.customerId } : {}),
+          ...(orgIds ? { organizationId: { in: orgIds } } : {}),
+        },
       },
       include: {
-        customer: { select: { id: true, name: true, customerCode: true } },
-        promotionAccount: { select: { id: true, accountName: true } },
+        promotionAccount: {
+          select: {
+            id: true,
+            accountName: true,
+            customerId: true,
+            customer: { select: { id: true, name: true, customerCode: true } },
+          },
+        },
       },
-      orderBy: [{ confirmedAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: { occurredAt: 'desc' },
     });
 
     return requests.map((row) => {
-      const credit = new Prisma.Decimal(row.amount);
+      const credit = new Prisma.Decimal(row.changeAmount);
       const customerRebate = new Prisma.Decimal(row.customerRebate ?? 0);
       const costRebate = new Prisma.Decimal(row.costRebate ?? 0);
       const cash = row.remitAmount
@@ -44,11 +51,11 @@ export class ConsumptionService {
       const round = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       return {
         id: row.id,
-        recordNo: row.requestNo,
-        customerId: row.customerId,
-        customer: row.customer,
-        adAccount: row.promotionAccount,
-        consumptionDate: (row.confirmedAt ?? row.createdAt).toISOString(),
+        recordNo: row.businessNo || row.transactionNo,
+        customerId: row.promotionAccount.customerId ?? '',
+        customer: row.promotionAccount.customer,
+        adAccount: { id: row.promotionAccount.id, accountName: row.promotionAccount.accountName },
+        consumptionDate: row.occurredAt.toISOString(),
         creditAmount: round(credit).toFixed(2),
         cashAmount: round(cash).toFixed(2),
         rebateAmount: round(credit.sub(cash)).toFixed(2),
@@ -83,6 +90,24 @@ export class ConsumptionService {
   async overview(query: ConsumptionListQueryDto, context: AccessContext) {
     this.assertViewPermission(context);
     const rows = await this.derivedRows(query, context);
+
+    // 诊断信息：当前筛选无数据时，告诉前端是「没有到账流水」还是「时间范围不对」
+    const orgIds = await this.scope.getOrganizationIds(context);
+    const scopeWhere: Prisma.PromotionTransactionWhereInput = {
+      businessType: PromotionTransactionBusinessType.CUSTOMER_CREDIT,
+      promotionAccount: {
+        ...(query.customerId ? { customerId: query.customerId } : {}),
+        ...(orgIds ? { organizationId: { in: orgIds } } : {}),
+      },
+    };
+    const [availableCount, latest, pendingCount] = await Promise.all([
+      this.prisma.promotionTransaction.count({ where: scopeWhere }),
+      this.prisma.promotionTransaction.findFirst({ where: scopeWhere, orderBy: { occurredAt: 'desc' }, select: { occurredAt: true } }),
+      query.customerId
+        ? this.prisma.rechargeRequest.count({ where: { customerId: query.customerId, status: RechargeRequestStatus.PENDING } })
+        : Promise.resolve(0),
+    ]);
+
     const total = (key: 'creditAmount' | 'cashAmount' | 'rebateAmount' | 'serviceCost' | 'profitAmount') =>
       rows.reduce((sum, row) => sum.add(new Prisma.Decimal(row[key])), new Prisma.Decimal(0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
 
@@ -108,6 +133,9 @@ export class ConsumptionService {
       totalServiceCost: total('serviceCost'),
       totalProfit: total('profitAmount'),
       recordCount: rows.length,
+      availableCount,
+      pendingCount,
+      latestConsumptionDate: latest ? latest.occurredAt.toISOString() : null,
       topCustomers: [...byCustomer.values()]
         .sort((left, right) => right.creditAmount.comparedTo(left.creditAmount))
         .slice(0, 10)

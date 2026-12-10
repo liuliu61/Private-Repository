@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs, { type Dayjs } from 'dayjs';
 import { apiRequest } from '../utils/api';
-import { Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
+import { Button, Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
 
 type Customer = { id: string; name: string; customerCode: string };
 type ConsumptionRecord = {
@@ -15,6 +15,7 @@ type ConsumptionRecord = {
 type Overview = {
   totalCredit: string; totalCash: string; totalRebate: string; totalServiceCost: string;
   totalProfit: string; recordCount: number;
+  availableCount?: number; pendingCount?: number; latestConsumptionDate?: string | null;
   topCustomers: Array<{ customerId: string; customerName: string; creditAmount: string; profit: string }>;
   dailyTrend: Array<{ date: string; creditAmount: string; profit: string }>;
 };
@@ -31,7 +32,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
   const [localCustomers, setLocalCustomers] = useState<Customer[]>(propCustomers);
   const [filterCustomer, setFilterCustomer] = useState<string>();
   const defaultRange = (): [string, string] => [dayjs().subtract(6, 'day').format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD')];
-  const [filterDate, setFilterDate] = useState<[string, string]>(defaultRange);
+  const [filterDate, setFilterDate] = useState<[string, string] | undefined>(defaultRange);
 
   useEffect(() => {
     async function loadCustomers() {
@@ -50,8 +51,8 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
     try {
       const params = new URLSearchParams({ page: '1', pageSize: '100' });
       if (filterCustomer) params.set('customerId', filterCustomer);
-      if (filterDate[0]) params.set('startDate', filterDate[0]);
-      if (filterDate[1]) params.set('endDate', filterDate[1]);
+      if (filterDate?.[0]) params.set('startDate', filterDate[0]);
+      if (filterDate?.[1]) params.set('endDate', filterDate[1]);
       const [listData, ov] = await Promise.all([
         apiRequest<{ items: ConsumptionRecord[] }>(`/consumption/records?${params.toString()}`, token),
         apiRequest<Overview>(`/consumption/overview?${params.toString()}`, token),
@@ -69,17 +70,32 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
     return ((parseFloat(overview.totalProfit) / parseFloat(overview.totalCredit)) * 100).toFixed(2);
   }, [overview]);
 
+  const emptyText = (() => {
+    if (loading) return '加载中…';
+    if (overview?.pendingCount) return `该客户有 ${overview.pendingCount} 笔待确认充值单，确认到账后会自动计入`;
+    if (overview?.availableCount) {
+      const latest = overview.latestConsumptionDate ? dayjs(overview.latestConsumptionDate).format('YYYY年MM月DD日') : '-';
+      return `当前时间范围内没有到账流水；该客户共 ${overview.availableCount} 笔，最近一笔在 ${latest}，可点「全部时间」查看`;
+    }
+    return '该客户暂无账户币到账流水；客户充值确认到账后，这里会自动出现数据';
+  })();
+
   return (
-    <Card title="消耗分析 / 经分" extra={<Tag color="blue">数据自动取自客户已确认充值单</Tag>} loading={loading}>
+    <Card title="消耗分析 / 经分" extra={<Tag color="blue">数据自动取自客户账户币到账流水</Tag>} loading={loading}>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <Space wrap>
           <Select style={{ width: 240 }} placeholder="按客户筛选" value={filterCustomer} onChange={setFilterCustomer} allowClear options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
           <DatePicker.RangePicker
             format="YYYY年MM月DD日"
-            value={[dayjs(filterDate[0]) as Dayjs, dayjs(filterDate[1]) as Dayjs]}
-            allowClear={false}
-            onChange={(_, dateStrings) => { if (dateStrings[0] && dateStrings[1]) setFilterDate([dateStrings[0], dateStrings[1]]); }}
+            value={filterDate ? [dayjs(filterDate[0]) as Dayjs, dayjs(filterDate[1]) as Dayjs] : null}
+            allowClear
+            placeholder={['开始日期', '结束日期']}
+            onChange={(_, dateStrings) => {
+              if (dateStrings[0] && dateStrings[1]) setFilterDate([dateStrings[0], dateStrings[1]]);
+              else setFilterDate(undefined);
+            }}
           />
+          {filterDate && <Button size="small" onClick={() => setFilterDate(undefined)}>全部时间</Button>}
         </Space>
 
         {overview && (
@@ -105,8 +121,8 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
         )}
 
         <Card size="small" title="消耗明细">
-          <Table rowKey="id" dataSource={records} pagination={{ pageSize: 20 }} size="small" columns={[
-            { title: '充值单号', dataIndex: 'recordNo', width: 170 },
+          <Table rowKey="id" dataSource={records} pagination={{ pageSize: 20 }} size="small" locale={{ emptyText: emptyText }} columns={[
+            { title: '业务单号', dataIndex: 'recordNo', width: 170 },
             { title: '客户', dataIndex: ['customer', 'name'], width: 150 },
             { title: '推广账户', dataIndex: ['adAccount', 'accountName'], width: 150, render: (v: string) => v || '-' },
             { title: '消耗日期', dataIndex: 'consumptionDate', render: (v: string) => new Date(v).toLocaleDateString('zh-CN'), width: 110 },

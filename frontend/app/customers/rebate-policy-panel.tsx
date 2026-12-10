@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import useAutoRefresh from '../utils/useAutoRefresh';
 import { apiRequest } from '../utils/api';
-import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, DatePicker, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import dayjs from 'dayjs';
 import { SyncOutlined } from '@ant-design/icons';
 
 
@@ -36,6 +37,19 @@ function toInputValue(value: string | null | undefined) {
 function nowInputValue() {
   return toInputValue(new Date().toISOString());
 }
+/** 统一用 AntD 日期面板，样式与「消耗分析」一致；表单内仍存 ISO 字符串 */
+const dateFieldProps = {
+  getValueProps: (value: string | null | undefined) => ({ value: value ? dayjs(value) : null }),
+  normalize: (value: any) => (value ? value.toISOString() : null),
+};
+const datePickerNode = (placeholder: string) => (
+  <DatePicker
+    showTime={{ format: 'HH:mm' }}
+    format="YYYY年MM月DD日 HH:mm"
+    placeholder={placeholder}
+    style={{ width: '100%' }}
+  />
+);
 
 export default function RebatePolicyPanel({ token, customers: propCustomers, onError }: { token: string; customers: Customer[]; onError: (message: string) => void }) {
   const [customerId, setCustomerId] = useState<string>();
@@ -301,8 +315,8 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
             </Form.Item>
           </Space.Compact>
         </Card>
-        <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]}><Input type="datetime-local" /></Form.Item>
-        <Form.Item name="effectiveTo" label="失效时间"><Input type="datetime-local" /></Form.Item>
+        <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]} {...dateFieldProps}>{datePickerNode('选择生效时间')}</Form.Item>
+        <Form.Item name="effectiveTo" label="失效时间（留空表示长期有效）" {...dateFieldProps}>{datePickerNode('选择失效时间')}</Form.Item>
         <Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} showCount /></Form.Item>
       </Form>
     </Modal>
@@ -311,8 +325,8 @@ export default function RebatePolicyPanel({ token, customers: propCustomers, onE
       <Form form={editForm} layout="vertical" onFinish={updatePolicy}>
         <Form.Item name="rate" label="返点比例（%）" rules={[{ required: true, message: '请输入返点比例' }, { pattern: /^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, message: '请输入大于 -100 且小于 100 的比例' }]}><Input /></Form.Item>
         <Form.Item name="calculationMode" label="计算方向" rules={[{ required: true }]}><Select options={[{ value: 'CASH_TO_CREDIT', label: '人民币 → 账户币' }, { value: 'CREDIT_TO_CASH', label: '账户币 → 人民币' }]} /></Form.Item>
-        <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]}><Input type="datetime-local" /></Form.Item>
-        <Form.Item name="effectiveTo" label="失效时间（留空表示长期有效）"><Input type="datetime-local" /></Form.Item>
+        <Form.Item name="effectiveFrom" label="生效时间" rules={[{ required: true, message: '请选择生效时间' }]} {...dateFieldProps}>{datePickerNode('选择生效时间')}</Form.Item>
+        <Form.Item name="effectiveTo" label="失效时间（留空表示长期有效）" {...dateFieldProps}>{datePickerNode('选择失效时间')}</Form.Item>
         <Form.Item name="remark" label="备注"><Input.TextArea maxLength={255} showCount /></Form.Item>
       </Form>
     </Modal>
