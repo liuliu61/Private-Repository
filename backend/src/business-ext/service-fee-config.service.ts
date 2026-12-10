@@ -1,13 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceFeeConfigDto } from './business-ext.dto';
+import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
 export class ServiceFeeConfigService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly scope: AccessScopeService) {}
 
-  async findAll(customerId?: string) {
+  async findAll(customerId?: string, context?: AccessContext) {
     const where: any = {};
+    const organizationIds = context ? await this.scope.getOrganizationIds(context) : undefined;
+    if (organizationIds) where.customer = { agentId: { in: organizationIds } };
     if (customerId) where.customerId = customerId;
     const items = await this.prisma.serviceFeeConfig.findMany({
       where,

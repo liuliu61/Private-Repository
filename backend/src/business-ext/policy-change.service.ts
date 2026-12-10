@@ -3,13 +3,16 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePolicyChangeRequestDto, ApprovePolicyChangeDto } from './business-ext.dto';
 import { NotificationService } from '../notification/notification.service';
 import { NotificationType } from '@prisma/client';
+import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
 export class PolicyChangeRequestService {
-  constructor(private prisma: PrismaService, private notificationService: NotificationService) {}
+  constructor(private prisma: PrismaService, private notificationService: NotificationService, private readonly scope?: AccessScopeService) {}
 
-  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string) {
+  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, context?: AccessContext) {
     const where: any = {};
+    const organizationIds = context && this.scope ? await this.scope.getOrganizationIds(context) : undefined;
+    if (organizationIds) where.customer = { agentId: { in: organizationIds } };
     if (customerId) where.customerId = customerId;
     if (status) where.status = status;
     const [items, total] = await Promise.all([

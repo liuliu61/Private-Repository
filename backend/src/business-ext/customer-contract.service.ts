@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerContractDto, UpdateCustomerContractDto, ApproveContractDto } from './customer-contract.dto';
 import { generateBusinessNo } from '../common/utils/business-no';
@@ -10,8 +10,29 @@ import { NotificationType, NotificationStatus } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
-export class CustomerContractService {
+export class CustomerContractService implements OnModuleInit, OnModuleDestroy {
+  private expiryTimer?: NodeJS.Timeout;
   constructor(private prisma: PrismaService, private notificationService: NotificationService, private readonly scope: AccessScopeService) {}
+
+  onModuleInit() {
+    void this.refreshExpiry();
+    this.expiryTimer = setInterval(() => void this.refreshExpiry(), 12 * 60 * 60 * 1000);
+    this.expiryTimer.unref?.();
+  }
+
+  onModuleDestroy() {
+    if (this.expiryTimer) clearInterval(this.expiryTimer);
+  }
+
+  /** 定时刷新合同到期状态并发送提醒（通知按天去重） */
+  private async refreshExpiry() {
+    try {
+      await this.updateExpiryStatuses();
+      await this.notifyExpiringContracts();
+    } catch (error) {
+      console.warn('合同到期定时任务执行失败:', error);
+    }
+  }
 
   /**
    * 自动更新合同到期状态

@@ -4,13 +4,16 @@ import { NotificationType, Prisma } from '@prisma/client';
 import { NotificationService } from '../notification/notification.service';
 import { CreateReceiveRefundDto, ApproveReceiveRefundDto } from './business-ext.dto';
 import { generateBusinessNo } from '../common/utils/business-no';
+import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
 @Injectable()
 export class ReceiveRefundService {
-  constructor(private prisma: PrismaService, private readonly notificationService: NotificationService) {}
+  constructor(private prisma: PrismaService, private readonly notificationService: NotificationService, private readonly scope: AccessScopeService) {}
 
-  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, receiveRecordId?: string) {
+  async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, receiveRecordId?: string, context?: AccessContext) {
     const where: any = {};
+    const organizationIds = context ? await this.scope.getOrganizationIds(context) : undefined;
+    if (organizationIds) where.customer = { agentId: { in: organizationIds } };
     if (customerId) where.customerId = customerId;
     if (status) where.status = status;
     if (receiveRecordId) where.receiveRecordId = receiveRecordId;

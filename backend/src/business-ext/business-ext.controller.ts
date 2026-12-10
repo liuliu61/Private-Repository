@@ -69,8 +69,8 @@ export class ServiceFeeConfigController {
   constructor(private readonly service: ServiceFeeConfigService) {}
 
   @Get()
-  findAll(@Query('customerId') customerId?: string) {
-    return this.service.findAll(customerId);
+  findAll(@Query('customerId') customerId?: string, @Req() req?: any) {
+    return this.service.findAll(customerId, req?.user);
   }
 
   @Get('customer/:customerId')
@@ -101,8 +101,9 @@ export class PolicyChangeRequestController {
     @Query('pageSize') pageSize?: string,
     @Query('customerId') customerId?: string,
     @Query('status') status?: string,
+    @Req() req?: any,
   ) {
-    return this.service.findAll(parseInt(page || '1'), parseInt(pageSize || '20'), customerId, status);
+    return this.service.findAll(parseInt(page || '1'), parseInt(pageSize || '20'), customerId, status, req?.user);
   }
 
   @Get(':id')
@@ -144,6 +145,7 @@ export class ReceiveRefundController {
     @Query('customerId') customerId?: string,
     @Query('status') status?: string,
     @Query('receiveRecordId') receiveRecordId?: string,
+    @Req() req?: any,
   ) {
     return this.service.findAll(
       parseInt(page || '1'),
@@ -151,6 +153,7 @@ export class ReceiveRefundController {
       customerId,
       status,
       receiveRecordId,
+      req?.user,
     );
   }
 

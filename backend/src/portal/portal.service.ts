@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessScopeService } from '../common/access-scope.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
+import { NotificationService } from '../notification/notification.service';
+import { NotificationType } from '@prisma/client';
 
 export interface PortalPayload {
   sub: string;
@@ -65,7 +67,7 @@ const OPERATION_LOG_LABEL: Record<string, string> = {
 
 @Injectable()
 export class PortalService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly scope: AccessScopeService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService, private readonly scope: AccessScopeService, private readonly notificationService: NotificationService) {}
 
   // ==================== 登录 ====================
 
@@ -325,6 +327,7 @@ export class PortalService {
         status: RechargeRequestStatus.PENDING,
       },
     });
+    void this.notificationService.createForRoles(['FINANCE', 'ADMIN', 'SUPER_ADMIN'], NotificationType.APPROVAL_TODO, '推广账户充值待确认', `${row.requestNo}｜${row.amount} 元｜${card.accountName}`, '/pending-recharges', customer?.agentId || undefined).catch(() => undefined);
     return this.rechargeRequestView(row);
   }
 

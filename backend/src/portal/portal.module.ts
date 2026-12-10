@@ -4,9 +4,11 @@ import { ConfigService } from '@nestjs/config';
 import { PortalController } from './portal.controller';
 import { PortalService } from './portal.service';
 import { AccessScopeService } from '../common/access-scope.service';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
+    NotificationModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
