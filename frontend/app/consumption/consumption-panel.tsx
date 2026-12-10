@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs, { type Dayjs } from 'dayjs';
 import { apiRequest } from '../utils/api';
-import { Alert, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
-
+import { Card, Col, DatePicker, Row, Select, Space, Statistic, Table, Tag } from 'antd';
 
 type Customer = { id: string; name: string; customerCode: string };
 type ConsumptionRecord = {
   id: string; recordNo: string; customerId: string; customer?: { name: string; customerCode: string };
+  adAccount?: { id: string; accountName: string };
   consumptionDate: string; creditAmount: string; cashAmount: string; rebateAmount: string;
-  serviceCost: string; profitAmount: string; remark?: string; createdAt: string;
+  serviceCost: string; profitAmount: string; remark?: string;
 };
 type Overview = {
   totalCredit: string; totalCash: string; totalRebate: string; totalServiceCost: string;
@@ -21,30 +21,23 @@ type Overview = {
 
 function formatMoney(value: string | number) {
   const num = typeof value === 'string' ? parseFloat(value) : value;
-  return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (Number.isFinite(num) ? num : 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export default function ConsumptionPanel({ token, customers: propCustomers, onError }: { token: string; customers: Customer[]; onError: (message: string) => void }) {
   const [records, setRecords] = useState<ConsumptionRecord[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
   const [localCustomers, setLocalCustomers] = useState<Customer[]>(propCustomers);
   const [filterCustomer, setFilterCustomer] = useState<string>();
-  // 默认近 7 天（含今天），进页面即自动查询，不用先选日期
-  const defaultRange = (): [string, string] => [
-    dayjs().subtract(6, 'day').format('YYYY-MM-DD'),
-    dayjs().format('YYYY-MM-DD'),
-  ];
+  const defaultRange = (): [string, string] => [dayjs().subtract(6, 'day').format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD')];
   const [filterDate, setFilterDate] = useState<[string, string]>(defaultRange);
-  const [form] = Form.useForm();
 
   useEffect(() => {
     async function loadCustomers() {
       try {
         const res = await apiRequest<{ items: Customer[] } | Customer[]>('/customers?page=1&pageSize=100', token);
-        const list = Array.isArray(res) ? res : (res.items || []);
-        setLocalCustomers(list);
+        setLocalCustomers(Array.isArray(res) ? res : (res.items || []));
       } catch { /* 忽略 */ }
     }
     void loadCustomers();
@@ -59,13 +52,9 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
       if (filterCustomer) params.set('customerId', filterCustomer);
       if (filterDate[0]) params.set('startDate', filterDate[0]);
       if (filterDate[1]) params.set('endDate', filterDate[1]);
-      const ovParams = new URLSearchParams();
-      if (filterCustomer) ovParams.set('customerId', filterCustomer);
-      if (filterDate[0]) ovParams.set('startDate', filterDate[0]);
-      if (filterDate[1]) ovParams.set('endDate', filterDate[1]);
       const [listData, ov] = await Promise.all([
         apiRequest<{ items: ConsumptionRecord[] }>(`/consumption/records?${params.toString()}`, token),
-        apiRequest<Overview>(`/consumption/overview?${ovParams.toString()}`, token),
+        apiRequest<Overview>(`/consumption/overview?${params.toString()}`, token),
       ]);
       setRecords(listData.items);
       setOverview(ov);
@@ -75,36 +64,13 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
 
   useEffect(() => { void refresh(); }, [token, filterCustomer, filterDate]);
 
-  async function handleCreate(values: Record<string, unknown>) {
-    try {
-      await apiRequest('/consumption/records', token, { method: 'POST', body: JSON.stringify(values) });
-      message.success('消耗记录创建成功');
-      setModalOpen(false); form.resetFields();
-      await refresh();
-    } catch (error) { message.error(error instanceof Error ? error.message : '创建失败'); }
-  }
-
-  async function handleDelete(id: string) {
-    Modal.confirm({
-      title: '删除消耗记录',
-      content: '确定要删除该消耗记录吗？此操作不可撤销。',
-      onOk: async () => {
-        try {
-          await apiRequest(`/consumption/records/${id}`, token, { method: 'DELETE' });
-          message.success('已删除');
-          await refresh();
-        } catch (error) { message.error(error instanceof Error ? error.message : '删除失败'); }
-      },
-    });
-  }
-
   const profitRate = useMemo(() => {
     if (!overview || parseFloat(overview.totalCredit) === 0) return '0.00';
     return ((parseFloat(overview.totalProfit) / parseFloat(overview.totalCredit)) * 100).toFixed(2);
   }, [overview]);
 
   return (
-    <Card title="消耗分析 / 经分" extra={<Button type="primary" onClick={() => setModalOpen(true)}>录入消耗</Button>} loading={loading}>
+    <Card title="消耗分析 / 经分" extra={<Tag color="blue">数据自动取自客户已确认充值单</Tag>} loading={loading}>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <Space wrap>
           <Select style={{ width: 240 }} placeholder="按客户筛选" value={filterCustomer} onChange={setFilterCustomer} allowClear options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
@@ -112,9 +78,7 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
             format="YYYY年MM月DD日"
             value={[dayjs(filterDate[0]) as Dayjs, dayjs(filterDate[1]) as Dayjs]}
             allowClear={false}
-            onChange={(_, dateStrings) => {
-              if (dateStrings[0] && dateStrings[1]) setFilterDate([dateStrings[0], dateStrings[1]]);
-            }}
+            onChange={(_, dateStrings) => { if (dateStrings[0] && dateStrings[1]) setFilterDate([dateStrings[0], dateStrings[1]]); }}
           />
         </Space>
 
@@ -142,39 +106,19 @@ export default function ConsumptionPanel({ token, customers: propCustomers, onEr
 
         <Card size="small" title="消耗明细">
           <Table rowKey="id" dataSource={records} pagination={{ pageSize: 20 }} size="small" columns={[
-            { title: '记录编号', dataIndex: 'recordNo', width: 160 },
+            { title: '充值单号', dataIndex: 'recordNo', width: 170 },
             { title: '客户', dataIndex: ['customer', 'name'], width: 150 },
+            { title: '推广账户', dataIndex: ['adAccount', 'accountName'], width: 150, render: (v: string) => v || '-' },
             { title: '消耗日期', dataIndex: 'consumptionDate', render: (v: string) => new Date(v).toLocaleDateString('zh-CN'), width: 110 },
-            { title: '消耗(币)', dataIndex: 'creditAmount', render: (v: string) => formatMoney(v), width: 120 },
-            { title: '现金消耗', dataIndex: 'cashAmount', render: (v: string) => `¥${formatMoney(v)}`, width: 120 },
+            { title: '消耗(币)', dataIndex: 'creditAmount', render: (v: string) => formatMoney(v), width: 110 },
+            { title: '现金消耗', dataIndex: 'cashAmount', render: (v: string) => `¥${formatMoney(v)}`, width: 110 },
             { title: '返点', dataIndex: 'rebateAmount', render: (v: string) => formatMoney(v), width: 100 },
             { title: '服务成本', dataIndex: 'serviceCost', render: (v: string) => `¥${formatMoney(v)}`, width: 110 },
             { title: '毛利', dataIndex: 'profitAmount', render: (v: string) => <span style={{ color: parseFloat(v) >= 0 ? '#5fd48a' : '#ff8a95' }}>¥{formatMoney(v)}</span>, width: 110 },
-            { title: '操作', key: 'action', width: 80, render: (_: unknown, row: ConsumptionRecord) => <Button type="link" size="small" danger onClick={() => void handleDelete(row.id)}>删除</Button> },
+            { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v: string) => v || '-' },
           ]} />
         </Card>
       </Space>
-
-      <Modal title="录入消耗记录" open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} okText="保存" cancelText="取消" width={600}>
-        <Form form={form} layout="vertical" onFinish={handleCreate}>
-          <Form.Item name="customerId" label="客户" rules={[{ required: true, message: '请选择客户' }]}>
-            <Select placeholder="请选择客户" options={customers.map((c) => ({ value: c.id, label: `${c.name}（${c.customerCode}）` }))} />
-          </Form.Item>
-          <Form.Item name="consumptionDate" label="消耗日期" rules={[{ required: true, message: '请选择消耗日期' }]}>
-            <DatePicker style={{ width: '100%' }} format="YYYY年MM月DD日" />
-          </Form.Item>
-          <Row gutter={16}>
-            <Col span={12}><Form.Item name="creditAmount" label="消耗(币)" rules={[{ required: true, message: '请输入消耗币数' }]}><InputNumber style={{ width: '100%' }} min={0} placeholder="账户币消耗" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="cashAmount" label="现金消耗(元)"><InputNumber style={{ width: '100%' }} min={0} placeholder="对应现金金额" /></Form.Item></Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}><Form.Item name="rebateAmount" label="返点金额"><InputNumber style={{ width: '100%' }} min={0} placeholder="返点" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="serviceCost" label="服务成本(元)"><InputNumber style={{ width: '100%' }} min={0} placeholder="服务成本" /></Form.Item></Col>
-          </Row>
-          <Form.Item name="grossProfit" label="毛利(元，留空自动计算=现金-服务成本)"><InputNumber style={{ width: '100%' }} placeholder="留空自动计算" /></Form.Item>
-          <Form.Item name="remark" label="备注"><Input.TextArea maxLength={500} showCount /></Form.Item>
-        </Form>
-      </Modal>
     </Card>
   );
 }

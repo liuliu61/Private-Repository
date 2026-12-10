@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, RechargeRequestStatus } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConsumptionListQueryDto, CreateConsumptionDto } from './consumption.dto';
@@ -8,109 +8,114 @@ import { ConsumptionListQueryDto, CreateConsumptionDto } from './consumption.dto
 export class ConsumptionService {
   constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService) {}
 
+  /** 消耗数据直接取自已确认的充值单，无需手工录入 */
+  private async derivedRows(query: ConsumptionListQueryDto, context: AccessContext) {
+    const orgIds = await this.scope.getOrganizationIds(context);
+    const endDate = query.endDate ? new Date(`${query.endDate.slice(0, 10)}T23:59:59.999`) : undefined;
+    const requests = await this.prisma.rechargeRequest.findMany({
+      where: {
+        status: RechargeRequestStatus.CONFIRMED,
+        ...(orgIds ? { customer: { agentId: { in: orgIds } } } : {}),
+        ...(query.customerId ? { customerId: query.customerId } : {}),
+        ...(query.startDate || endDate ? {
+          OR: [
+            { confirmedAt: { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(endDate ? { lte: endDate } : {}) } },
+            { confirmedAt: null, createdAt: { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(endDate ? { lte: endDate } : {}) } },
+          ],
+        } : {}),
+      },
+      include: {
+        customer: { select: { id: true, name: true, customerCode: true } },
+        promotionAccount: { select: { id: true, accountName: true } },
+      },
+      orderBy: [{ confirmedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    return requests.map((row) => {
+      const credit = new Prisma.Decimal(row.amount);
+      const customerRebate = new Prisma.Decimal(row.customerRebate ?? 0);
+      const costRebate = new Prisma.Decimal(row.costRebate ?? 0);
+      const cash = row.remitAmount
+        ? new Prisma.Decimal(row.remitAmount)
+        : credit.div(new Prisma.Decimal(1).plus(customerRebate.div(100)));
+      const costCash = credit.div(new Prisma.Decimal(1).plus(costRebate.div(100)));
+      const serviceCost = credit.sub(costCash);
+      const profit = cash.sub(costCash);
+      const round = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      return {
+        id: row.id,
+        recordNo: row.requestNo,
+        customerId: row.customerId,
+        customer: row.customer,
+        adAccount: row.promotionAccount,
+        consumptionDate: (row.confirmedAt ?? row.createdAt).toISOString(),
+        creditAmount: round(credit).toFixed(2),
+        cashAmount: round(cash).toFixed(2),
+        rebateAmount: round(credit.sub(cash)).toFixed(2),
+        serviceCost: round(serviceCost).toFixed(2),
+        profitAmount: round(profit).toFixed(2),
+        remark: row.remark,
+      };
+    });
+  }
+
   async list(query: ConsumptionListQueryDto, context: AccessContext) {
     this.assertViewPermission(context);
-    const orgIds = await this.scope.getOrganizationIds(context);
-    const where: Prisma.ConsumptionRecordWhereInput = {
-      ...(orgIds ? { organizationId: { in: orgIds } } : {}),
-      ...(query.customerId ? { customerId: query.customerId } : {}),
-      ...(query.adAccountId ? { adAccountId: query.adAccountId } : {}),
-      ...(query.startDate || query.endDate ? {
-        consumptionDate: {
-          ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
-          ...(query.endDate ? { lte: new Date(query.endDate) } : {}),
-        },
-      } : {}),
-    };
-    const [items, total, summary] = await this.prisma.$transaction([
-      this.prisma.consumptionRecord.findMany({
-        where,
-        include: { customer: { select: { id: true, name: true, customerCode: true } } },
-        orderBy: { consumptionDate: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.consumptionRecord.count({ where }),
-      this.prisma.consumptionRecord.aggregate({
-        where,
-        _sum: { creditAmount: true, cashAmount: true, rebateAmount: true, serviceCost: true, profitAmount: true },
-      }),
-    ]);
+    const rows = await this.derivedRows(query, context);
+    const sum = (key: 'creditAmount' | 'cashAmount' | 'rebateAmount' | 'serviceCost' | 'profitAmount') =>
+      rows.reduce((total, row) => total.add(new Prisma.Decimal(row[key])), new Prisma.Decimal(0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
+    const start = (query.page - 1) * query.pageSize;
     return {
-      items,
-      total,
+      items: rows.slice(start, start + query.pageSize),
+      total: rows.length,
       page: query.page,
       pageSize: query.pageSize,
       summary: {
-        totalCredit: summary._sum.creditAmount?.toString() || '0',
-        totalCash: summary._sum.cashAmount?.toString() || '0',
-        totalRebate: summary._sum.rebateAmount?.toString() || '0',
-        totalServiceCost: summary._sum.serviceCost?.toString() || '0',
-        totalProfit: summary._sum.profitAmount?.toString() || '0',
+        totalCredit: sum('creditAmount'),
+        totalCash: sum('cashAmount'),
+        totalRebate: sum('rebateAmount'),
+        totalServiceCost: sum('serviceCost'),
+        totalProfit: sum('profitAmount'),
       },
     };
   }
 
   async overview(query: ConsumptionListQueryDto, context: AccessContext) {
     this.assertViewPermission(context);
-    const orgIds = await this.scope.getOrganizationIds(context);
-    const where: Prisma.ConsumptionRecordWhereInput = {
-      ...(orgIds ? { organizationId: { in: orgIds } } : {}),
-      ...(query.customerId ? { customerId: query.customerId } : {}),
-      ...(query.startDate || query.endDate ? {
-        consumptionDate: {
-          ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
-          ...(query.endDate ? { lte: new Date(`${query.endDate.slice(0, 10)}T23:59:59.999`) } : {}),
-        },
-      } : {}),
-    };
+    const rows = await this.derivedRows(query, context);
+    const total = (key: 'creditAmount' | 'cashAmount' | 'rebateAmount' | 'serviceCost' | 'profitAmount') =>
+      rows.reduce((sum, row) => sum.add(new Prisma.Decimal(row[key])), new Prisma.Decimal(0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
 
-    const [totalSummary, customerTop, dailyTrend] = await this.prisma.$transaction([
-      this.prisma.consumptionRecord.aggregate({
-        where,
-        _sum: { creditAmount: true, cashAmount: true, rebateAmount: true, serviceCost: true, profitAmount: true },
-        _count: true,
-      }),
-      this.prisma.consumptionRecord.groupBy({
-        by: ['customerId'],
-        where,
-        _sum: { creditAmount: true, profitAmount: true },
-        orderBy: { _sum: { creditAmount: 'desc' } },
-        take: 10,
-      }),
-      this.prisma.consumptionRecord.groupBy({
-        by: ['consumptionDate'],
-        where,
-        _sum: { creditAmount: true, profitAmount: true },
-        orderBy: { consumptionDate: 'desc' },
-        take: 30,
-      }),
-    ]);
+    const byCustomer = new Map<string, { customerId: string; customerName: string; creditAmount: Prisma.Decimal; profit: Prisma.Decimal }>();
+    const byDate = new Map<string, { creditAmount: Prisma.Decimal; profitAmount: Prisma.Decimal }>();
+    for (const row of rows) {
+      const customer = byCustomer.get(row.customerId) ?? { customerId: row.customerId, customerName: row.customer?.name || '未知客户', creditAmount: new Prisma.Decimal(0), profit: new Prisma.Decimal(0) };
+      customer.creditAmount = customer.creditAmount.add(row.creditAmount);
+      customer.profit = customer.profit.add(row.profitAmount);
+      byCustomer.set(row.customerId, customer);
 
-    const customers = await this.prisma.customer.findMany({
-      where: { id: { in: customerTop.map((item) => item.customerId) } },
-      select: { id: true, name: true },
-    });
-    const customerMap = new Map(customers.map((c) => [c.id, c.name]));
+      const date = row.consumptionDate.slice(0, 10);
+      const day = byDate.get(date) ?? { creditAmount: new Prisma.Decimal(0), profitAmount: new Prisma.Decimal(0) };
+      day.creditAmount = day.creditAmount.add(row.creditAmount);
+      day.profitAmount = day.profitAmount.add(row.profitAmount);
+      byDate.set(date, day);
+    }
 
     return {
-      totalCredit: totalSummary._sum.creditAmount?.toString() || '0',
-      totalCash: totalSummary._sum.cashAmount?.toString() || '0',
-      totalRebate: totalSummary._sum.rebateAmount?.toString() || '0',
-      totalServiceCost: totalSummary._sum.serviceCost?.toString() || '0',
-      totalProfit: totalSummary._sum.profitAmount?.toString() || '0',
-      recordCount: totalSummary._count,
-      topCustomers: customerTop.map((item) => ({
-        customerId: item.customerId,
-        customerName: customerMap.get(item.customerId) || '未知客户',
-        creditAmount: item._sum?.creditAmount?.toString() || '0',
-        profit: item._sum?.profitAmount?.toString() || '0',
-      })),
-      dailyTrend: dailyTrend.map((item) => ({
-        date: item.consumptionDate.toISOString().split('T')[0],
-        creditAmount: item._sum?.creditAmount?.toString() || '0',
-        profitAmount: item._sum?.profitAmount?.toString() || '0',
-      })).reverse(),
+      totalCredit: total('creditAmount'),
+      totalCash: total('cashAmount'),
+      totalRebate: total('rebateAmount'),
+      totalServiceCost: total('serviceCost'),
+      totalProfit: total('profitAmount'),
+      recordCount: rows.length,
+      topCustomers: [...byCustomer.values()]
+        .sort((left, right) => right.creditAmount.comparedTo(left.creditAmount))
+        .slice(0, 10)
+        .map((row) => ({ customerId: row.customerId, customerName: row.customerName, creditAmount: row.creditAmount.toFixed(2), profit: row.profit.toFixed(2) })),
+      dailyTrend: [...byDate.entries()]
+        .sort((left, right) => right[0].localeCompare(left[0]))
+        .slice(0, 30)
+        .map(([date, value]) => ({ date, creditAmount: value.creditAmount.toFixed(2), profitAmount: value.profitAmount.toFixed(2) })),
     };
   }
 
