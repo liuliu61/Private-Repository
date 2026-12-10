@@ -642,6 +642,7 @@ export class UpdateCustomerInvoiceProfileDto extends CreateCustomerInvoiceProfil
 export class CreateInvoiceTaskDto {
   @IsOptional() @IsString() @MaxLength(120) payerAccount?: string;
   @IsUUID('4', { message: '客户ID格式不正确' }) customerId!: string;
+  @IsOptional() @IsUUID('4', { message: '收款单ID格式不正确' }) receiveRecordId?: string;
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(positiveMoney, { message: '需开票金额格式不正确' }) invoiceAmount!: string;
   @IsOptional() @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(positiveMoney, { message: '对公入账金额格式不正确' }) publicAmount?: string;
   @IsOptional() @IsUUID('4', { message: '开票信息ID格式不正确' }) invoiceProfileId?: string;

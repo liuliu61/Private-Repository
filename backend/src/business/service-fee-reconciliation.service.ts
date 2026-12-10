@@ -52,7 +52,10 @@ export class ServiceFeeReconciliationService {
           accountId: query.paymentAccountId,
           account: query.paymentAccountKeyword ? { OR: [{ name: { contains: query.paymentAccountKeyword.trim() } }, { accountCode: { contains: query.paymentAccountKeyword.trim() } }] } : undefined,
         },
-        serviceFeeDetails: query.tab === 'NON_ZERO' ? { some: { amount: { not: new Prisma.Decimal(0) } } } : undefined,
+        // 服务费实际写在收款单 serviceFeeAmount，历史明细表 serviceFeeDetails 仅作为补充
+        ...(query.tab === 'NON_ZERO'
+          ? { OR: [{ serviceFeeAmount: { not: new Prisma.Decimal(0) } }, { serviceFeeDetails: { some: { amount: { not: new Prisma.Decimal(0) } } } }] }
+          : {}),
       },
       include: this.include(),
       orderBy: [{ receivedAt: 'desc' }, { receiveNo: 'desc' }],
@@ -63,18 +66,24 @@ export class ServiceFeeReconciliationService {
     return { customer: { select: { id: true, name: true, departmentId: true } }, bankTransaction: { include: { account: { select: { id: true, name: true, accountCode: true } } } }, serviceFeeDetails: { orderBy: { createdAt: 'asc' as const }, include: { operator: { select: { id: true, displayName: true } } } } };
   }
 
+  private serviceFeeOf(row: any): Prisma.Decimal {
+    const details = row.serviceFeeDetails || [];
+    if (details.length > 0) return details.reduce((sum: Prisma.Decimal, detail: any) => sum.add(detail.amount), new Prisma.Decimal(0));
+    return new Prisma.Decimal(row.serviceFeeAmount ?? 0);
+  }
+
   private summarize(rows: any[]) {
     let totalAmount = new Prisma.Decimal(0);
     let totalServiceFee = new Prisma.Decimal(0);
-    for (const row of rows) { totalAmount = totalAmount.add(row.amount); totalServiceFee = totalServiceFee.add((row.serviceFeeDetails || []).reduce((sum: Prisma.Decimal, detail: any) => sum.add(detail.amount), new Prisma.Decimal(0))); }
+    for (const row of rows) { totalAmount = totalAmount.add(row.amount); totalServiceFee = totalServiceFee.add(this.serviceFeeOf(row)); }
     return { totalCount: rows.length, totalAmount: moneyToString(totalAmount), totalServiceFee: moneyToString(totalServiceFee) };
   }
 
   private view(row: any) {
-    const serviceFee = (row.serviceFeeDetails || []).reduce((sum: Prisma.Decimal, detail: any) => sum.add(detail.amount), new Prisma.Decimal(0));
+    const serviceFee = this.serviceFeeOf(row);
     // 手工回款单没有关联银行流水，全部字段需兜底，否则整页 500
     const bank = row.bankTransaction;
-    return { id: row.id, transactionNo: bank?.transactionNo || row.receiveNo, paymentAccount: { name: bank?.counterpartyName || row.payerName || null, account: bank?.counterpartyAccount || null }, receivingAccount: bank?.account || null, transactionTime: bank?.occurredAt || row.receivedAt, amount: moneyToString(row.amount), serviceFee: moneyToString(serviceFee), serviceFeeDetails: (row.serviceFeeDetails || []).map((detail: any) => ({ ...detail, amount: moneyToString(detail.amount) })), customer: row.customer, business: row.customer?.departmentId || null, remark: row.remark || bank?.remark || null, source: { type: 'RECEIVE_RECORD', id: row.id, receiveNo: row.receiveNo, bankTransactionId: row.bankTransactionId } };
+    return { id: row.id, transactionNo: bank?.transactionNo || row.receiveNo, paymentAccount: { name: bank?.counterpartyName || row.payerName || null, account: bank?.counterpartyAccount || null }, receivingAccount: bank?.account || row.account || null, transactionTime: bank?.occurredAt || row.receivedAt, amount: moneyToString(row.amount), serviceFee: moneyToString(serviceFee), serviceFeeDetails: (row.serviceFeeDetails || []).map((detail: any) => ({ ...detail, amount: moneyToString(detail.amount) })), customer: row.customer, business: row.customer?.departmentId || null, remark: row.remark || bank?.remark || null, source: { type: 'RECEIVE_RECORD', id: row.id, receiveNo: row.receiveNo, bankTransactionId: row.bankTransactionId } };
   }
 
   private escape(value: string) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }

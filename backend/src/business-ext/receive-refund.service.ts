@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma } from '@prisma/client';
+import { NotificationType, Prisma } from '@prisma/client';
+import { NotificationService } from '../notification/notification.service';
 import { CreateReceiveRefundDto, ApproveReceiveRefundDto } from './business-ext.dto';
 import { generateBusinessNo } from '../common/utils/business-no';
 
 @Injectable()
 export class ReceiveRefundService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly notificationService: NotificationService) {}
 
   async findAll(page = 1, pageSize = 20, customerId?: string, status?: string, receiveRecordId?: string) {
     const where: any = {};
@@ -54,9 +55,12 @@ export class ReceiveRefundService {
     if (dto.amount <= 0) throw new BadRequestException('退款金额必须大于0');
 
     const refundNo = generateBusinessNo('TK');
-    return this.prisma.receiveRefund.create({
+    const created = await this.prisma.receiveRefund.create({
       data: { ...dto, refundNo, applicantId: userId },
+      include: { customer: { select: { name: true, agentId: true } } },
     });
+    void this.notificationService.createForRoles(['FINANCE', 'ADMIN', 'SUPER_ADMIN'], NotificationType.APPROVAL_TODO, '收款退款待审批', `${refundNo}｜${created.customer?.name || ''}｜${String(dto.amount)} 元`, '/receive-refunds', created.customer?.agentId || undefined).catch(() => undefined);
+    return created;
   }
 
   async approve(id: string, userId: string, dto: ApproveReceiveRefundDto) {

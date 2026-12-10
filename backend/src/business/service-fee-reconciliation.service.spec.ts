@@ -9,7 +9,7 @@ const rows = [
 ];
 
 test('服务费对账读取收款入账服务费明细，不读取外采订单服务费', async () => {
-  const prisma: any = { receiveRecord: { findMany: async (args: any) => args.where.serviceFeeDetails ? rows.filter((row) => row.serviceFeeDetails.length > 0) : rows }, receiveRecordCount: 0, auditLog: { create: async () => undefined } };
+  const prisma: any = { receiveRecord: { findMany: async (args: any) => args.where.OR ? rows.filter((row) => row.serviceFeeDetails.length > 0) : rows }, receiveRecordCount: 0, auditLog: { create: async () => undefined } };
   const scope: any = { getOrganizationIds: async () => ['org-a'], isSuperAdmin: () => false, assertOrganizationAccess: async () => undefined };
   const service = new ServiceFeeReconciliationService(prisma, scope);
   const context: any = { sub: 'user-a', username: '财务', roles: [], permissions: ['FINANCE_SERVICE_FEE_RECONCILIATION_VIEW'] };

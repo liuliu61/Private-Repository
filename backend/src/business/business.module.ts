@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
+import { NotificationModule } from '../notification/notification.module';
 import { CommonModule } from '../common/common.module';
 import { RebateModule } from '../rebate/rebate.module';
 import { CashflowModule } from '../cashflow/cashflow.module';
@@ -33,5 +34,5 @@ import { InvoiceOcrService } from './invoice-ocr.service';
 import { PublicInvoiceTaskController } from './public-invoice-task.controller';
 import { PublicInvoiceTaskService } from './public-invoice-task.service';
 
-@Module({ imports: [PrismaModule, CommonModule, RebateModule, CashflowModule], controllers: [BusinessController, FinanceController, CustomerWalletController, ReceivingController, InvoiceController, InvoiceOcrController, PublicInvoiceTaskController, ServiceFeeReconciliationController], providers: [BusinessService, CustomerRebatePolicyService, SupplierRebatePolicyService, PolicyResolverService, ProcurementOrderService, ProfitCalculator, GrossProfitCalculator, SupplierCostCalculator, PromotionAccountService, FinanceOverviewService, RefundService, SettlementCenterService, ReconciliationCenterService, FinancialAdjustmentService, CustomerWalletService, ReceivingService, InvoiceService, InvoiceOcrService, PublicInvoiceTaskService, SourcingSettingService, ServiceFeeReconciliationService] })
+@Module({ imports: [PrismaModule, CommonModule, RebateModule, CashflowModule, NotificationModule], controllers: [BusinessController, FinanceController, CustomerWalletController, ReceivingController, InvoiceController, InvoiceOcrController, PublicInvoiceTaskController, ServiceFeeReconciliationController], providers: [BusinessService, CustomerRebatePolicyService, SupplierRebatePolicyService, PolicyResolverService, ProcurementOrderService, ProfitCalculator, GrossProfitCalculator, SupplierCostCalculator, PromotionAccountService, FinanceOverviewService, RefundService, SettlementCenterService, ReconciliationCenterService, FinancialAdjustmentService, CustomerWalletService, ReceivingService, InvoiceService, InvoiceOcrService, PublicInvoiceTaskService, SourcingSettingService, ServiceFeeReconciliationService] })
 export class BusinessModule {}

@@ -21,7 +21,7 @@ function fixture(status = InvoiceTaskStatus.PENDING) {
     $transaction: async (input: any) => typeof input === 'function' ? input(tx) : Promise.all(input),
   };
   const scope: any = { isSuperAdmin: (context: any) => context.roles.includes('SUPER_ADMIN'), getOrganizationIds: async () => [ids.org], assertOrganizationAccess: async () => undefined };
-  return { service: new PublicInvoiceTaskService(tx, scope), task, profiles, details, wallet, receive };
+  return { service: new PublicInvoiceTaskService(tx, scope, { createForRoles: async () => undefined } as any), task, profiles, details, wallet, receive };
 }
 
 test('对公开票任务允许将需开票金额下调且不超过对公金额', async () => {

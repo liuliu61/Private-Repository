@@ -65,11 +65,17 @@ export class NotificationService {
     title: string,
     content?: string,
     link?: string,
+    organizationId?: string,
   ) {
     const users = await this.prisma.user.findMany({
       where: {
         status: 'ACTIVE',
         userRoles: { some: { role: { code: { in: roleCodes } } } },
+        ...(organizationId
+          ? {
+              organizations: { some: { organizationId } },
+            }
+          : {}),
       },
       select: { id: true },
     });

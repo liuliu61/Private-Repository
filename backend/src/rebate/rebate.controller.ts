@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RebateService } from './rebate.service';
@@ -24,6 +24,11 @@ export class RebateController {
   @Post('rebate-rules')
   createRule(@Body() dto: CreateRebateRuleDto, @Req() request: AuthenticatedRequest) {
     return this.rebateService.createRule(dto, request.user);
+  }
+
+  @Get('rebates')
+  getRecords(@Query() query: { page?: string; pageSize?: string; status?: string; customerId?: string }, @Req() request: AuthenticatedRequest) {
+    return this.rebateService.getRecords(query, request.user);
   }
 
   @Post('rebates/calculate')

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatus, AccountUnit, FinancialAdjustmentStatus, FinancialAdjustmentType, Prisma, PromotionAccountUnit, PromotionTransactionBusinessType, TransactionBusinessType } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
+import { NotificationService } from '../notification/notification.service';
+import { NotificationType } from '@prisma/client';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class FinancialAdjustmentService {
-  constructor(private readonly prisma: PrismaService, private readonly cashflow: CashflowService, private readonly scope: AccessScopeService) {}
+  constructor(private readonly prisma: PrismaService, private readonly cashflow: CashflowService, private readonly scope: AccessScopeService, private readonly notificationService: NotificationService) {}
 
   async list(query: FinancialAdjustmentQueryDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_ADJUST_VIEW');
@@ -41,6 +43,7 @@ export class FinancialAdjustmentService {
       await this.audit(tx, context, created.organizationId, created.id, 'FINANCIAL_ADJUSTMENT_CREATE', null, { status: created.status, amount: moneyToString(amount), type: dto.type });
       return created;
     });
+    void this.notificationService.createForRoles(['FINANCE', 'ADMIN', 'SUPER_ADMIN'], NotificationType.APPROVAL_TODO, '财务调整待审批', `${row.adjustmentNo}｜${moneyToString(amount)} 元`, '/financial-adjustments', row.organizationId).catch(() => undefined);
     return this.view(row);
   }
 

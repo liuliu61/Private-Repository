@@ -26,7 +26,7 @@ function createFixture() {
   const prisma: any = { $transaction: async (callback: (value: any) => unknown) => callback(tx), refund: tx.refund, purchaseOrder: { findUnique: async () => order } };
   const scope: any = { isSuperAdmin: () => false, assertOrganizationAccess: async () => undefined, getOrganizationIds: async () => undefined };
   const cashflow: any = { createTransactionInTransaction: async (_tx: unknown, input: any) => { transactionInputs.push(input); return { transactionNo: 'TX-REFUND-1', balanceBefore: '10000.00', balanceAfter: '9000.00' }; } };
-  const service = new RefundService(prisma, scope, cashflow);
+  const service = new RefundService(prisma, scope, cashflow, { createForRoles: async () => undefined } as any);
   return { service, get order() { return order; }, get refund() { return refund; }, get refundCreates() { return refundCreates; }, transactionInputs };
 }
 

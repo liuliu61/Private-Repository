@@ -37,7 +37,7 @@ function fixture(options: { accountType?: AccountUnit; failExecution?: boolean; 
     },
   };
   const scope: any = { isSuperAdmin: () => false, getOrganizationIds: async () => ['org-a'], assertOrganizationAccess: async (organizationId: string) => { if (organizationId !== 'org-a') throw new Error('无权访问该组织数据'); } };
-  return { service: new FinancialAdjustmentService(prisma, cashflow, scope), getRow: () => row, getUpdateCount: () => updateCount, scope };
+  return { service: new FinancialAdjustmentService(prisma, cashflow, scope, { createForRoles: async () => undefined } as any), getRow: () => row, getUpdateCount: () => updateCount, scope };
 }
 
 test('创建、审批、执行CNY调整并生成ADJUSTMENT流水', async () => {

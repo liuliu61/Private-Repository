@@ -1166,6 +1166,7 @@ model ReceiveRecord {
   refunds                    Refund[]
   receiveRefunds             ReceiveRefund[]
   invoiceApplicationSources  InvoiceApplicationReceiveRecord[]
+  invoiceTasks               InvoiceTask[]                      @relation("InvoiceTaskReceiveRecord")
   details                    ReceiveRecordDetail[]
   paymentPostingApplies      PaymentPostingApplyReceiveRecord[]
   serviceOrderReceiveRecords ServiceOrderReceiveRecord[]
@@ -1246,6 +1247,7 @@ model InvoiceTask {
   taskNo                String                  @unique @map("task_no") @db.VarChar(60)
   organizationId        String                  @map("organization_id") @db.VarChar(36)
   customerId            String                  @map("customer_id") @db.VarChar(36)
+  receiveRecordId       String?                 @map("receive_record_id") @db.VarChar(36)
   receiveRecordDetailId String?                 @unique @map("receive_record_detail_id") @db.VarChar(36)
   invoiceProfileId      String?                 @map("invoice_profile_id") @db.VarChar(36)
   publicAmount          Decimal                 @map("public_amount") @db.Decimal(20, 2)
@@ -1273,6 +1275,7 @@ model InvoiceTask {
   updatedAt             DateTime                @updatedAt @map("updated_at")
   organization          Organization            @relation(fields: [organizationId], references: [id])
   customer              Customer                @relation(fields: [customerId], references: [id])
+  receiveRecord         ReceiveRecord?          @relation("InvoiceTaskReceiveRecord", fields: [receiveRecordId], references: [id], onDelete: SetNull)
   receiveRecordDetail   ReceiveRecordDetail?    @relation(fields: [receiveRecordDetailId], references: [id], onDelete: Cascade)
   invoiceProfile        CustomerInvoiceProfile? @relation(fields: [invoiceProfileId], references: [id], onDelete: SetNull)
   creator               User                    @relation("InvoiceTaskCreator", fields: [createdBy], references: [id])

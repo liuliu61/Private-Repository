@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma, PurchaseOrderStatus, PurchasePaymentType, RefundStatus, TransactionBusinessType } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
+import { NotificationService } from '../notification/notification.service';
+import { NotificationType } from '@prisma/client';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,14 +13,14 @@ const RESERVED_REFUND_STATUSES: RefundStatus[] = [RefundStatus.PENDING, RefundSt
 
 @Injectable()
 export class RefundService {
-  constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService, private readonly cashflowService: CashflowService) {}
+  constructor(private readonly prisma: PrismaService, private readonly scope: AccessScopeService, private readonly cashflowService: CashflowService, private readonly notificationService: NotificationService) {}
 
   async create(purchaseOrderId: string, dto: CreateRefundDto, context: AccessContext) {
     this.assertPermission(context, 'FINANCE_REFUND_CREATE');
     const refundAmount = toMoney(dto.refundAmount, '退款金额');
     if (refundAmount.lte(0)) throw new BadRequestException('退款金额必须大于 0');
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockOrder(tx, purchaseOrderId, context);
       const refundableOrderStatuses: PurchaseOrderStatus[] = [PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.SETTLED];
       if (!refundableOrderStatuses.includes(order.status)) throw new ConflictException('订单必须已确认后才能申请退款');
@@ -37,8 +39,10 @@ export class RefundService {
 
       const refund = await tx.refund.create({ data: { refundNo: this.generateRefundNo(), organizationId: order.organizationId, purchaseOrderId, customerId: order.customerId, originalPaymentId: originalPayment.id, refundAmount, refundReason: dto.refundReason.trim(), status: RefundStatus.PENDING, idempotencyKey: dto.idempotencyKey, applicantId: context.sub } });
       await this.writeAudit(tx, context, order.organizationId, 'REFUND_APPLY', refund.id, null, { refundNo: refund.refundNo, purchaseOrderId, refundAmount: moneyToString(refundAmount), status: refund.status });
-      return { idempotent: false, ...this.view(refund, paidAmount, reserved.add(refundAmount), await this.refundedAmount(tx, purchaseOrderId)) };
+      return { idempotent: false, ...this.view(refund, paidAmount, reserved.add(refundAmount), await this.refundedAmount(tx, purchaseOrderId)), organizationId: order.organizationId };
     });
+    if (!result.idempotent) void this.notificationService.createForRoles(['FINANCE', 'ADMIN', 'SUPER_ADMIN'], NotificationType.APPROVAL_TODO, '采购退款待审批', `${result.refundNo}｜${moneyToString(refundAmount)} 元`, '/pending-refunds', (result as any).organizationId).catch(() => undefined);
+    return result;
   }
 
   async approve(id: string, context: AccessContext) {

@@ -18,6 +18,51 @@ export class RebateService {
     return rules.map((rule) => this.toRuleView(rule));
   }
 
+  async getRecords(query: { page?: string; pageSize?: string; status?: string; customerId?: string }, accessContext: RebateAccessContext) {
+    this.assertReadable(accessContext);
+    const page = Math.max(1, Number(query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 20));
+    const where: Prisma.RebateRecordWhereInput = {};
+    if (query.status) where.status = query.status as RebateRecordStatus;
+    if (query.customerId) where.customerId = query.customerId;
+    const organizationIds = await this.accessScope?.getOrganizationIds(accessContext);
+    if (organizationIds) where.customer = { agentId: { in: organizationIds } };
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.rebateRecord.count({ where }),
+      this.prisma.rebateRecord.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          customer: { select: { id: true, name: true, customerCode: true } },
+          rebateRule: { select: { id: true, name: true } },
+          account: { select: { id: true, name: true, accountCode: true } },
+        },
+      }),
+    ]);
+    return {
+      items: records.map((record) => ({
+        id: record.id,
+        customer: record.customer,
+        rebateRule: record.rebateRule,
+        account: record.account,
+        sourceAmount: toMoneyString(record.sourceAmount),
+        rebateRate: toRateString(record.rebateRate),
+        paymentAmount: toMoneyString(record.paymentAmount),
+        rebateAmount: toMoneyString(record.rebateAmount),
+        creditAmount: toMoneyString(record.creditAmount),
+        calculationMode: record.calculationMode,
+        status: record.status,
+        createdAt: record.createdAt,
+        confirmedAt: record.confirmedAt,
+      })),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
   async createRule(dto: CreateRebateRuleDto, accessContext: RebateAccessContext) {
     this.assertWritable(accessContext);
     const rate = toDecimal(dto.rate, '返点比例');
@@ -55,7 +100,8 @@ export class RebateService {
     const rate = rule?.rate ?? toDecimal(dto.rate!, '返点比例');
     const type = rule?.ruleType ?? dto.type!;
     const result = this.calculator.calculate({ amount: sourceAmount, rate, type, calculationMode: rule?.calculationMode ?? dto.calculationMode });
-    if (customer && rule && account) await this.prisma.rebateRecord.create({
+    let rebateId: string | undefined;
+    if (customer && rule && account) { const record = await this.prisma.rebateRecord.create({
       data: {
         customerId: customer.id,
         rebateRuleId: rule.id,
@@ -70,8 +116,11 @@ export class RebateService {
         createdBy: accessContext.sub,
       },
     });
+    rebateId = (record as { id?: string } | null)?.id;
+    }
 
     return {
+      rebateId,
       cashAmount: toMoneyString(result.cashAmount),
       paymentAmount: toMoneyString(result.paymentAmount),
       rebateAmount: toMoneyString(result.rebateAmount),

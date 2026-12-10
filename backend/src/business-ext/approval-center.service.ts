@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 
-type PendingType = 'CONTRACT' | 'INVOICE';
+type PendingType = 'CONTRACT' | 'INVOICE' | 'REFUND' | 'RECEIVE_REFUND' | 'FINANCIAL_ADJUSTMENT' | 'POLICY_CHANGE' | 'RECHARGE';
 
 @Injectable()
 export class ApprovalCenterService {
@@ -13,7 +13,7 @@ export class ApprovalCenterService {
       where: { managerId: context.sub },
       select: { id: true },
     });
-    return rows.map((row) => row.id);
+    return rows.map((row: any) => row.id);
   }
 
   async pending(context: AccessContext) {
@@ -22,6 +22,7 @@ export class ApprovalCenterService {
 
     const canApproveContracts = isAdmin || context.permissions.includes('contracts:approve');
     const canApproveInvoices = isAdmin || context.permissions.includes('FINANCE_INVOICE_CONFIRM');
+    const canApproveFinance = isAdmin || context.roles.includes('FINANCE') || context.permissions.includes('FINANCE_REFUND_APPROVE') || context.permissions.includes('FINANCE_ADJUST_APPROVE');
     const managedDepartmentIds = await this.managedDepartmentIds(context);
 
     const customerFilter = (allowAll: boolean): Record<string, any> => {
@@ -42,7 +43,7 @@ export class ApprovalCenterService {
         : { customer: { departmentId: managedDepartmentIds.length > 0 ? { in: managedDepartmentIds } : { in: [] } } }),
     };
 
-    const [contracts, invoices, contractHistory, invoiceHistory] = await this.prisma.$transaction([
+    const [contracts, invoices, contractHistory, invoiceHistory, refunds, receiveRefunds, adjustments, policyChanges, recharges] = await this.prisma.$transaction([
       this.prisma.customerContract.findMany({
         where: contractWhere,
         include: { customer: { select: { id: true, name: true } } },
@@ -67,10 +68,15 @@ export class ApprovalCenterService {
         orderBy: { reviewedAt: 'desc' },
         take: 10,
       }),
+      this.prisma.refund.findMany({ where: { status: 'PENDING', ...(canApproveFinance ? {} : { id: { in: [] } }), ...(organizationIds ? { organizationId: { in: organizationIds } } : {}) }, include: { customer: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.receiveRefund.findMany({ where: { status: 'PENDING_APPROVAL', ...(canApproveFinance ? {} : { id: { in: [] } }), ...(organizationIds ? { customer: { agentId: { in: organizationIds } } } : {}) }, include: { customer: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.financialAdjustment.findMany({ where: { status: 'DRAFT', ...(canApproveFinance ? {} : { id: { in: [] } }), ...(organizationIds ? { organizationId: { in: organizationIds } } : {}) }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.customerRebatePolicyChangeRequest.findMany({ where: { status: 'PENDING', ...(canApproveFinance ? {} : { id: { in: [] } }), ...(organizationIds ? { customer: { agentId: { in: organizationIds } } } : {}) }, include: { customer: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      this.prisma.rechargeRequest.findMany({ where: { status: 'PENDING', ...(canApproveFinance ? {} : { id: { in: [] } }), ...(organizationIds ? { customer: { agentId: { in: organizationIds } } } : {}) }, include: { customer: { select: { id: true, name: true } } }, orderBy: { createdAt: 'asc' }, take: 100 }),
     ]);
 
     const items = [
-      ...contracts.map((row) => ({
+      ...contracts.map((row: any) => ({
         type: 'CONTRACT' as PendingType,
         id: row.id,
         no: row.contractNo,
@@ -79,7 +85,7 @@ export class ApprovalCenterService {
         amount: row.amount?.toString(),
         createdAt: row.createdAt,
       })),
-      ...invoices.map((row) => ({
+      ...invoices.map((row: any) => ({
         type: 'INVOICE' as PendingType,
         id: row.id,
         no: row.invoiceNo || row.businessNo || '-',
@@ -88,10 +94,15 @@ export class ApprovalCenterService {
         amount: row.amount?.toString(),
         createdAt: row.createdAt,
       })),
+      ...refunds.map((row: any) => ({ type: 'REFUND' as PendingType, id: row.id, no: row.refundNo, title: row.refundReason || '采购退款', customer: row.customer?.name || '-', amount: row.refundAmount?.toString(), createdAt: row.createdAt })),
+      ...receiveRefunds.map((row: any) => ({ type: 'RECEIVE_REFUND' as PendingType, id: row.id, no: row.refundNo, title: row.reason || '收款退款', customer: row.customer?.name || '-', amount: row.amount?.toString(), createdAt: row.createdAt })),
+      ...adjustments.map((row: any) => ({ type: 'FINANCIAL_ADJUSTMENT' as PendingType, id: row.id, no: row.adjustmentNo || '-', title: row.reason || '财务调整', customer: '-', amount: row.amount?.toString(), createdAt: row.createdAt })),
+      ...policyChanges.map((row: any) => ({ type: 'POLICY_CHANGE' as PendingType, id: row.id, no: row.id.slice(0, 8), title: '返点政策变更', customer: row.customer?.name || '-', amount: undefined, createdAt: row.createdAt })),
+      ...recharges.map((row: any) => ({ type: 'RECHARGE' as PendingType, id: row.id, no: row.requestNo, title: '推广账户充值', customer: row.customer?.name || '-', amount: row.amount?.toString(), createdAt: row.createdAt })),
     ].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     const history = [
-      ...contractHistory.map((row) => ({
+      ...contractHistory.map((row: any) => ({
         type: 'CONTRACT' as PendingType,
         id: row.id,
         no: row.contractNo,
@@ -100,7 +111,7 @@ export class ApprovalCenterService {
         result: row.status,
         handledAt: row.approvedAt,
       })),
-      ...invoiceHistory.map((row) => ({
+      ...invoiceHistory.map((row: any) => ({
         type: 'INVOICE' as PendingType,
         id: row.id,
         no: row.invoiceNo || row.businessNo || '-',
@@ -115,7 +126,7 @@ export class ApprovalCenterService {
       .slice(0, 10);
 
     return {
-      counts: { contracts: contracts.length, invoices: invoices.length, total: contracts.length + invoices.length },
+      counts: { contracts: contracts.length, invoices: invoices.length, refunds: refunds.length, receiveRefunds: receiveRefunds.length, adjustments: adjustments.length, policyChanges: policyChanges.length, recharges: recharges.length, total: contracts.length + invoices.length + refunds.length + receiveRefunds.length + adjustments.length + policyChanges.length + recharges.length },
       items,
       history,
     };
