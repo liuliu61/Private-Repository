@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { AccountUnit, AdAssetStatus, PaymentStatus, Prisma, PurchasePaymentType, PurchaseOrderStatus, PurchaseOrderTransactionType, TransactionBusinessType } from '@prisma/client';
+import { AccountUnit, AdAssetStatus, PaymentStatus, Prisma, ProfitStatus, PurchasePaymentType, PurchaseOrderStatus, PurchaseOrderTransactionType, TransactionBusinessType } from '@prisma/client';
 import { AccessContext, AccessScopeService } from '../common/access-scope.service';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -61,6 +61,12 @@ export class ProcurementOrderService {
     const operatingFeeAmount = new Prisma.Decimal(0).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const profitResult = this.grossProfitCalculator.calculate({ customerCashAmount: customerResult.cashAmount, supplierCashAmount: supplierResult.cashAmount, operatingFeeAmount });
     const costDifference = supplierResult.cashAmount.sub(customerResult.cashAmount).add(operatingFeeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    // 负点订单按账户币差额核算利润：端口成本 − 客户到账额度（如 9550 − 9200 = 350）
+    const hasNegativeRate = customerPolicy.rate.lt(new Prisma.Decimal(0)) || supplierPolicy.rate.lt(new Prisma.Decimal(0));
+    const grossProfit = hasNegativeRate
+      ? costDifference.sub(operatingFeeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+      : profitResult.grossProfit;
+    const profitStatus = grossProfit.gt(0) ? ProfitStatus.PROFIT : grossProfit.lt(0) ? ProfitStatus.LOSS : ProfitStatus.BREAK_EVEN;
     const orderNo = this.generateOrderNo();
 
     return this.prisma.$transaction(async (tx) => {
@@ -109,8 +115,8 @@ export class ProcurementOrderService {
           operatingFeeRate: new Prisma.Decimal(0),
           operatingFeeAmount,
           supplierSettlementType: null,
-          grossProfit: profitResult.grossProfit,
-          profitStatus: profitResult.profitStatus,
+          grossProfit,
+          profitStatus,
           costDifference,
           customerReceivable: customerResult.cashAmount,
           customerPaidAmount: new Prisma.Decimal(0),
