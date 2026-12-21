@@ -18,24 +18,20 @@ export class RebateCalculator {
     const calculationMode = normalizeCalculationMode(input.type, input.calculationMode);
     this.validate(amount, rate, input.type, calculationMode);
 
-    const rateRatio = rate.div(ONE_HUNDRED);
-    if (rate.lt(ZERO)) {
-      const cashAmount = amount.mul(new Prisma.Decimal(1).add(rate.abs().div(ONE_HUNDRED))).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      const creditAmount = amount;
-      const rebateAmount = creditAmount.sub(cashAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount, calculationMode };
-    }
-
+    const factor = new Prisma.Decimal(1).add(rate.div(ONE_HUNDRED));
     if (calculationMode === RebateCalculationMode.CASH_TO_CREDIT) {
+      // 现金 → 账户币：账户币 = 现金 × (1 ± 点数)。负点即下浮：10000 × 0.95 = 9500
       const cashAmount = amount;
-      const creditAmount = amount.mul(new Prisma.Decimal(1).add(rateRatio)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const creditAmount = amount.mul(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       const rebateAmount = creditAmount.sub(cashAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount, calculationMode };
     }
 
-    const cashAmount = amount.div(new Prisma.Decimal(1).add(rateRatio)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    const rebateAmount = amount.sub(cashAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount: amount, calculationMode };
+    // 账户币 → 现金：现金 = 账户币 ÷ (1 ± 点数)。负点时分母小于 1，现金相应上浮
+    const creditAmount = amount;
+    const cashAmount = amount.div(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const rebateAmount = creditAmount.sub(cashAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount, calculationMode };
   }
 
   private validate(amount: Prisma.Decimal, rate: Prisma.Decimal, type: string, calculationMode: RebateCalculationMode): void {

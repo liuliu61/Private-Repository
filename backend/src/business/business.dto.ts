@@ -84,8 +84,8 @@ export class CreatePromotionAccountDto {
   @IsOptional() @IsString() @MaxLength(100) channelName?: string;
   @IsOptional() @IsIn(['GROUP_BUY', 'LEADS']) label?: string;
   @IsOptional() @IsUUID() channelId?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
 }
 
 export class UpdatePromotionAccountDto {
@@ -94,8 +94,8 @@ export class UpdatePromotionAccountDto {
   @IsOptional() @IsIn(['GROUP_BUY', 'LEADS']) label?: string;
   @IsOptional() @IsUUID() channelId?: string;
   @IsOptional() @IsIn(['ACTIVE', 'DISABLED', 'CANCELLED']) status?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
 }
 
 export class BatchUpdatePromotionAccountsDto {
@@ -105,8 +105,8 @@ export class BatchUpdatePromotionAccountsDto {
   @IsOptional() @IsIn(['GROUP_BUY', 'LEADS']) label?: string;
   @IsOptional() @IsUUID() channelId?: string;
   @IsOptional() @IsIn(['ACTIVE', 'DISABLED', 'CANCELLED']) status?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对公客户返点格式不正确' }) customerRebatePublic?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '对私客户返点格式不正确' }) customerRebatePrivate?: string;
 }
 
 export class UpdateAccountDto {
@@ -118,8 +118,8 @@ export class UpdateAccountDto {
 
 export class PromotionAccountCreditDto {
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '充值金额格式不正确' }) amount!: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '客户返点格式不正确' }) customerRebate?: string;
-  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '成本返点格式不正确' }) costRebate?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '客户返点格式不正确' }) customerRebate?: string;
+  @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '成本返点格式不正确' }) costRebate?: string;
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '打款金额格式不正确' }) remitAmount?: string;
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '额外费用格式不正确' }) additionalFee?: string;
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @IsOptional() @Matches(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/, { message: '运营费用格式不正确' }) operateFee?: string;
