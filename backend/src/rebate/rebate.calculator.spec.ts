@@ -53,8 +53,8 @@ describe('RebateCalculator', () => {
     assert.equal(cashToCreditNegative.rebateAmount.toFixed(2), '-500.00');
     const creditToCashNegative = calculator.calculate({ amount: decimal('10000'), rate: decimal('-5'), type: RebateRuleType.PRIVATE_DIVIDE, calculationMode: RebateCalculationMode.CREDIT_TO_CASH });
     assert.equal(creditToCashNegative.creditAmount.toFixed(2), '10000.00');
-    assert.equal(creditToCashNegative.cashAmount.toFixed(2), '10526.32');
-    assert.equal(creditToCashNegative.rebateAmount.toFixed(2), '-526.32');
+    assert.equal(creditToCashNegative.cashAmount.toFixed(2), '9500.00');
+    assert.equal(creditToCashNegative.rebateAmount.toFixed(2), '500.00');
     assert.throws(() => calculator.calculate({ amount: decimal('1'), rate: decimal('-100'), type: RebateRuleType.FIXED_ADD }), /返点比例必须大于 -100%/);
     assert.throws(() => calculator.calculate({ amount: decimal('1'), rate: decimal('100'), type: RebateRuleType.FIXED_ADD }), /返点比例必须大于 -100%/);
     assert.throws(() => calculator.calculate({ amount: decimal('1'), rate: decimal('10'), type: 'INVALID' as RebateRuleType }), /返点计算类型不受支持/);

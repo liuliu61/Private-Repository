@@ -27,9 +27,11 @@ export class RebateCalculator {
       return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount, calculationMode };
     }
 
-    // 账户币 → 现金：现金 = 账户币 ÷ (1 ± 点数)。负点时分母小于 1，现金相应上浮
+    // 账户币 → 现金：正点按现金 = 账户币 ÷ (1 + 点数)；负点按现金 = 账户币 × (1 + 点数)（基数 × 0.95）
     const creditAmount = amount;
-    const cashAmount = amount.div(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const cashAmount = rate.lt(ZERO)
+      ? amount.mul(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+      : amount.div(factor).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const rebateAmount = creditAmount.sub(cashAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     return { cashAmount, paymentAmount: cashAmount, rebateAmount, creditAmount, calculationMode };
   }

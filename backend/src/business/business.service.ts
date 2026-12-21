@@ -414,8 +414,10 @@ export class BusinessService {
       const amount = toMoney(row.changeAmount, '充值金额');
       const customerRate = toMoney(row.customerRebate ?? new Prisma.Decimal(0), '客户返点').div(100);
       const costRate = toMoney(row.costRebate ?? new Prisma.Decimal(0), '成本返点').div(100);
-      const customerPaid = amount.div(Prisma.Decimal.add(1, customerRate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-      const costPaid = amount.div(Prisma.Decimal.add(1, costRate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const customerFactor = Prisma.Decimal.add(1, customerRate);
+      const costFactor = Prisma.Decimal.add(1, costRate);
+      const customerPaid = (customerRate.lt(0) ? amount.mul(customerFactor) : amount.div(customerFactor)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const costPaid = (costRate.lt(0) ? amount.mul(costFactor) : amount.div(costFactor)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       return customerPaid.sub(costPaid);
     };
     const [todayRechargeAgg, todayRows, walletAgg, pendingRecharges, recentRows] = await Promise.all([

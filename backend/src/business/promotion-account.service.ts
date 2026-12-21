@@ -115,9 +115,10 @@ export class PromotionAccountService {
     // 钱包实际扣款 = 客户打款金额（到账金额 ÷ (1 + 客户返点%)），保留 2 位小数。
     // 旧实现直接扣「充值金额」，返点不为 0 时会多扣，且 8928.5714 与余额 8928.57 比较会误判余额不足。
     const rebateForDeduct = dto.customerRebate ? new Prisma.Decimal(dto.customerRebate) : new Prisma.Decimal(0);
+    const deductFactor = new Prisma.Decimal(1).plus(rebateForDeduct.div(100));
     const rawDeduct = dto.remitAmount
       ? toMoney(dto.remitAmount, '打款金额')
-      : amount.div(new Prisma.Decimal(1).plus(rebateForDeduct.div(100)));
+      : rebateForDeduct.lt(new Prisma.Decimal(0)) ? amount.mul(deductFactor) : amount.div(deductFactor);
     const deductAmount = rawDeduct.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     if (deductAmount.lte(0)) throw new BadRequestException('打款金额必须大于 0');
     const account = await this.prisma.promotionAccount.findUnique({ where: { id } });

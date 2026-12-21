@@ -42,10 +42,12 @@ export class ConsumptionService {
       const credit = new Prisma.Decimal(row.changeAmount);
       const customerRebate = new Prisma.Decimal(row.customerRebate ?? 0);
       const costRebate = new Prisma.Decimal(row.costRebate ?? 0);
+      const customerFactor = new Prisma.Decimal(1).plus(customerRebate.div(100));
+      const costFactor = new Prisma.Decimal(1).plus(costRebate.div(100));
       const cash = row.remitAmount
         ? new Prisma.Decimal(row.remitAmount)
-        : credit.div(new Prisma.Decimal(1).plus(customerRebate.div(100)));
-      const costCash = credit.div(new Prisma.Decimal(1).plus(costRebate.div(100)));
+        : customerRebate.lt(new Prisma.Decimal(0)) ? credit.mul(customerFactor) : credit.div(customerFactor);
+      const costCash = costRebate.lt(new Prisma.Decimal(0)) ? credit.mul(costFactor) : credit.div(costFactor);
       const serviceCost = credit.sub(costCash);
       const profit = cash.sub(costCash);
       const round = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
