@@ -229,6 +229,8 @@ export class CreateProcurementOrderDto {
   @IsUUID('4') accountId!: string;
   @IsUUID('4', { message: '公司资金账户ID格式不正确' }) cashAccountId!: string;
   @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(money, { message: '基准金额格式不正确' }) baseAmount!: string;
+  @IsOptional() @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(money, { message: '客户打款现金格式不正确' }) cashAmount?: string;
+  @IsOptional() @Transform(({ value }) => (value === undefined || value === null ? value : String(value))) @Matches(money, { message: '到账账户币格式不正确' }) creditAmount?: string;
   @IsDateString({}, { message: '业务时间格式不正确' }) businessTime!: string;
   @IsOptional() @IsString() @MaxLength(100) inboundAccountId?: string;
   @IsOptional() @IsString() @MaxLength(120) inboundAccountName?: string;

@@ -5,6 +5,7 @@ import { AccessContext, AccessScopeService } from '../common/access-scope.servic
 import { CashflowService } from '../cashflow/cashflow.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RebateCalculator } from '../rebate/rebate.calculator';
+import { RebateCalculationResult } from '../rebate/rebate.types';
 import { moneyToString, toMoney } from '../cashflow/utils/money.util';
 import { CreateProcurementOrderDto, PurchaseOrderQueryDto, RecordCustomerPaymentDto, RecordSupplierPaymentDto } from './business.dto';
 import { GrossProfitCalculator } from './gross-profit.calculator';
@@ -55,17 +56,42 @@ export class ProcurementOrderService {
     const assets = await this.validateAssets(dto, context);
     const customerPolicy = await this.policyResolver.resolveCustomerRebatePolicy({ customerId: dto.customerId, businessTime, context });
     const supplierPolicy = await this.policyResolver.resolveSupplierRebatePolicy({ supplierId: dto.supplierId, platform: dto.platform, subjectId: dto.subjectId, accountId: dto.accountId, businessTime, context });
-    const customerResult = this.rebateCalculator.calculate({ amount: baseAmount, rate: customerPolicy.rate, type: customerPolicy.rebateType, calculationMode: customerPolicy.calculationMode });
-    const supplierBaseAmount = customerResult.creditAmount;
-    const supplierResult = this.supplierCostCalculator.calculate({ amount: supplierBaseAmount, rate: supplierPolicy.rate, type: supplierPolicy.rebateType, calculationMode: supplierPolicy.calculationMode });
     const operatingFeeAmount = new Prisma.Decimal(0).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    const profitResult = this.grossProfitCalculator.calculate({ customerCashAmount: customerResult.cashAmount, supplierCashAmount: supplierResult.cashAmount, operatingFeeAmount });
-    const costDifference = supplierResult.cashAmount.sub(customerResult.cashAmount).add(operatingFeeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    // 负点订单按账户币差额核算利润：端口成本 − 客户到账额度（如 9550 − 9200 = 350）
+    const round2 = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const hasNegativeRate = customerPolicy.rate.lt(new Prisma.Decimal(0)) || supplierPolicy.rate.lt(new Prisma.Decimal(0));
-    const grossProfit = hasNegativeRate
-      ? costDifference.sub(operatingFeeAmount).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
-      : profitResult.grossProfit;
+    let customerResult: RebateCalculationResult;
+    let supplierResult: RebateCalculationResult;
+    let costDifference: Prisma.Decimal;
+    let grossProfit: Prisma.Decimal;
+
+    const hasDualInput = Boolean(dto.cashAmount) !== Boolean(dto.creditAmount);
+    if (hasDualInput) throw new BadRequestException('客户打款现金与到账账户币必须同时填写');
+    if (hasNegativeRate && dto.cashAmount && dto.creditAmount) {
+      // 负点双输入口径：现金打款 + 到账账户币，再按系数折算现金等值
+      const cashPaid = toMoney(dto.cashAmount, '客户打款现金');
+      const credit = toMoney(dto.creditAmount, '到账账户币');
+      if (cashPaid.lte(0)) throw new BadRequestException('客户打款现金必须大于 0');
+      if (credit.lte(0)) throw new BadRequestException('到账账户币必须大于 0');
+      const customerFactor = new Prisma.Decimal(1).add(customerPolicy.rate.div(100));
+      const supplierFactor = new Prisma.Decimal(1).add(supplierPolicy.rate.div(100));
+      if (customerFactor.lte(0) || supplierFactor.lte(0)) throw new BadRequestException('返点比例不能小于等于 -100%');
+      const customerEquivalent = round2(credit.div(customerFactor));
+      const supplierEquivalent = round2(credit.div(supplierFactor));
+      const customerRebate = round2(cashPaid.sub(customerEquivalent));
+      const supplierRebate = round2(cashPaid.sub(supplierEquivalent));
+      grossProfit = round2(supplierRebate.sub(customerRebate));
+      costDifference = round2(customerEquivalent.sub(supplierEquivalent));
+      customerResult = { paymentAmount: cashPaid, cashAmount: cashPaid, creditAmount: credit, rebateAmount: customerRebate, calculationMode: customerPolicy.calculationMode };
+      supplierResult = { paymentAmount: supplierEquivalent, cashAmount: supplierEquivalent, creditAmount: credit, rebateAmount: supplierRebate, calculationMode: supplierPolicy.calculationMode };
+    } else {
+      customerResult = this.rebateCalculator.calculate({ amount: baseAmount, rate: customerPolicy.rate, type: customerPolicy.rebateType, calculationMode: customerPolicy.calculationMode });
+      const supplierBaseAmount = customerResult.creditAmount;
+      supplierResult = this.supplierCostCalculator.calculate({ amount: supplierBaseAmount, rate: supplierPolicy.rate, type: supplierPolicy.rebateType, calculationMode: supplierPolicy.calculationMode });
+      const profitResult = this.grossProfitCalculator.calculate({ customerCashAmount: customerResult.cashAmount, supplierCashAmount: supplierResult.cashAmount, operatingFeeAmount });
+      costDifference = round2(supplierResult.cashAmount.sub(customerResult.cashAmount).add(operatingFeeAmount));
+      grossProfit = profitResult.grossProfit;
+    }
+
     const profitStatus = grossProfit.gt(0) ? ProfitStatus.PROFIT : grossProfit.lt(0) ? ProfitStatus.LOSS : ProfitStatus.BREAK_EVEN;
     const orderNo = this.generateOrderNo();
 
@@ -107,7 +133,7 @@ export class ProcurementOrderService {
           supplierRebateRate: supplierPolicy.rate,
           supplierCostRate: supplierPolicy.rate,
           supplierCalculationMode: supplierPolicy.calculationMode,
-          supplierBaseAmount,
+          supplierBaseAmount: supplierResult.creditAmount,
           supplierPaymentAmount: supplierResult.paymentAmount,
           supplierCashAmount: supplierResult.cashAmount,
           supplierCreditAmount: supplierResult.creditAmount,

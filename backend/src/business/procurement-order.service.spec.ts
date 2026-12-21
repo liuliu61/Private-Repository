@@ -57,7 +57,7 @@ test('创建订单保存客户和供应商政策快照，并完成成本与毛�
   assert.equal(created[0].profitStatus, ProfitStatus.LOSS);
 });
 
-test('负点订单按账户币差额核算利润：9550 − 9200 = 350', async () => {
+test('负点双输入订单按现金打款与到账币折算：10000 现金、9200 币、-6% / -4.5%', async () => {
   const created: any[] = [];
   const tx = {
     purchaseOrder: { create: async ({ data }: any) => { const row = { id: 'order-neg', ...data, createdAt: new Date(), updatedAt: new Date() }; created.push(row); return row; } },
@@ -73,17 +73,21 @@ test('负点订单按账户币差额核算利润：9550 − 9200 = 350', async (
   } as never;
   const scope = { assertOrganizationAccess: async () => undefined, assertAccountAccess: async () => undefined, getOrganizationIds: async () => ['org-a'], isSuperAdmin: () => true } as never;
   const policyResolver = {
-    resolveCustomerRebatePolicy: async () => ({ customerPolicyId: 'cp', customerPolicyVersionId: 'cv', policyId: 'cp', policyVersionId: 'cv', version: 1, rebateType: RebateRuleType.PRIVATE_DIVIDE, calculationMode: RebateCalculationMode.CREDIT_TO_CASH, rate: new Prisma.Decimal('-8'), effectiveFrom: new Date('2026-09-01'), effectiveTo: null }),
+    resolveCustomerRebatePolicy: async () => ({ customerPolicyId: 'cp', customerPolicyVersionId: 'cv', policyId: 'cp', policyVersionId: 'cv', version: 1, rebateType: RebateRuleType.PRIVATE_DIVIDE, calculationMode: RebateCalculationMode.CREDIT_TO_CASH, rate: new Prisma.Decimal('-6'), effectiveFrom: new Date('2026-09-01'), effectiveTo: null }),
     resolveSupplierRebatePolicy: async () => ({ supplierPolicyId: 'sp', supplierPolicyVersionId: 'sv', policyId: 'sp', policyVersionId: 'sv', version: 1, matchLevel: 'ACCOUNT' as const, rebateType: RebateRuleType.PRIVATE_DIVIDE, calculationMode: RebateCalculationMode.CREDIT_TO_CASH, rate: new Prisma.Decimal('-4.5'), effectiveFrom: new Date('2026-09-01'), effectiveTo: null }),
   } as never;
   const calculator = new RebateCalculator();
   const service = new ProcurementOrderService(prisma, scope, policyResolver, calculator, new SupplierCostCalculator(calculator), new GrossProfitCalculator(), {} as never);
 
-  await service.create({ organizationId: 'org-a', customerId: 'customer-a', supplierId: 'supplier-a', platform: SupplierPlatform.DOUYIN, transactionType: 'TRANSFER_IN', subjectId: 'subject-a', accountId: 'account-a', cashAccountId: 'cash-account-a', baseAmount: '10000.00', businessTime: '2026-09-10T10:00:00.000Z' }, { sub: 'user-a', username: '用户A', roles: ['FINANCE'], permissions: ['PROCUREMENT_CREATE'] });
+  await service.create({ organizationId: 'org-a', customerId: 'customer-a', supplierId: 'supplier-a', platform: SupplierPlatform.DOUYIN, transactionType: 'TRANSFER_IN', subjectId: 'subject-a', accountId: 'account-a', cashAccountId: 'cash-account-a', baseAmount: '9200.00', cashAmount: '10000.00', creditAmount: '9200.00', businessTime: '2026-09-10T10:00:00.000Z' }, { sub: 'user-a', username: '用户A', roles: ['FINANCE'], permissions: ['PROCUREMENT_CREATE'] });
 
-  assert.equal(created[0].customerCashAmount.toFixed(2), '9200.00');
-  assert.equal(created[0].supplierCashAmount.toFixed(2), '9550.00');
-  assert.equal(created[0].grossProfit.toFixed(2), '350.00');
+  assert.equal(created[0].customerCashAmount.toFixed(2), '10000.00');
+  assert.equal(created[0].customerCreditAmount.toFixed(2), '9200.00');
+  assert.equal(created[0].customerRebateAmount.toFixed(2), '212.77');
+  assert.equal(created[0].supplierCashAmount.toFixed(2), '9633.51');
+  assert.equal(created[0].supplierCreditAmount.toFixed(2), '9200.00');
+  assert.equal(created[0].supplierRebateAmount.toFixed(2), '366.49');
+  assert.equal(created[0].grossProfit.toFixed(2), '153.72');
   assert.equal(created[0].profitStatus, ProfitStatus.PROFIT);
 });
 

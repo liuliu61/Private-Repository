@@ -118,7 +118,7 @@ export class PromotionAccountService {
     const deductFactor = new Prisma.Decimal(1).plus(rebateForDeduct.div(100));
     const rawDeduct = dto.remitAmount
       ? toMoney(dto.remitAmount, '打款金额')
-      : rebateForDeduct.lt(new Prisma.Decimal(0)) ? amount.mul(deductFactor) : amount.div(deductFactor);
+      : amount.div(deductFactor);
     const deductAmount = rawDeduct.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     if (deductAmount.lte(0)) throw new BadRequestException('打款金额必须大于 0');
     const account = await this.prisma.promotionAccount.findUnique({ where: { id } });
