@@ -232,10 +232,10 @@ export default function ChannelPanel({ token, onError }: { token: string; onErro
           </Form.Item>
           <div style={{ display: 'flex', gap: 16 }}>
             <Form.Item name="defaultCostRebatePublic" label="对公成本返点(%)" rules={[{ required: true, message: '请输入对公成本返点' }]} style={{ flex: 1 }}>
-              <InputNumber min={0} max={100} step={0.1} style={{ width: '100%' }} placeholder="例如：18" />
+              <InputNumber min={-100} max={100} step={0.1} style={{ width: '100%' }} placeholder="例如：-4.5" />
             </Form.Item>
             <Form.Item name="defaultCostRebatePrivate" label="对私成本返点(%)" rules={[{ required: true, message: '请输入对私成本返点' }]} style={{ flex: 1 }}>
-              <InputNumber min={0} max={100} step={0.1} style={{ width: '100%' }} placeholder="例如：15" />
+              <InputNumber min={-100} max={100} step={0.1} style={{ width: '100%' }} placeholder="例如：-4.5" />
             </Form.Item>
           </div>
           <Form.Item name="status" label="状态" initialValue="ACTIVE">

@@ -5,8 +5,8 @@ export class CreateChannelDto {
   @IsString() @IsNotEmpty() @MaxLength(100) name!: string;
   @IsOptional() @IsString() @MaxLength(50) code?: string;
   @IsOptional() @IsString() @MaxLength(50) platform?: string;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) defaultCostRebatePublic?: number;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) defaultCostRebatePrivate?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-100) @Max(100) defaultCostRebatePublic?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-100) @Max(100) defaultCostRebatePrivate?: number;
   @IsOptional() @IsString() @MaxLength(255) remark?: string;
 }
 
@@ -14,8 +14,8 @@ export class UpdateChannelDto {
   @IsOptional() @IsString() @MaxLength(100) name?: string;
   @IsOptional() @IsString() @MaxLength(50) code?: string;
   @IsOptional() @IsString() @MaxLength(50) platform?: string;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) defaultCostRebatePublic?: number;
-  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) defaultCostRebatePrivate?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-100) @Max(100) defaultCostRebatePublic?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-100) @Max(100) defaultCostRebatePrivate?: number;
   @IsOptional() @IsEnum(['ACTIVE', 'INACTIVE']) status?: string;
   @IsOptional() @IsString() @MaxLength(255) remark?: string;
 }

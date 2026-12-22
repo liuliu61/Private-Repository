@@ -201,7 +201,7 @@ export default function RebatePanel({ token, customers, suppliers, onError }: Re
             </Col>
             <Col span={12}>
               <Form.Item name="rate" label="返点比例(%)" rules={[{ required: true, message: '请输入比例' }]}>
-                <InputNumber min={0} max={100} precision={2} style={{ width: '100%' }} placeholder="例如：5" />
+                <InputNumber min={-100} max={100} precision={2} style={{ width: '100%' }} placeholder="例如：-4.5" />
               </Form.Item>
             </Col>
           </Row>

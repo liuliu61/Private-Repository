@@ -424,12 +424,12 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="customerRebatePublic" label="客户返点(对公%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="对公客户返点" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="例如：-4.5" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="customerRebatePrivate" label="客户返点(对私%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="对私客户返点" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="例如：-4.5" />
               </Form.Item>
             </Col>
           </Row>
@@ -486,12 +486,12 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="customerRebatePublic" label="客户返点(对公%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="对公客户返点" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="例如：-4.5" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="customerRebatePrivate" label="客户返点(对私%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="对私客户返点" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="例如：-4.5" />
               </Form.Item>
             </Col>
           </Row>
@@ -540,12 +540,12 @@ export default function PromotionAccountPanel({ token, customers, onError }: {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="customerRebatePublic" label="客户返点(对公%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="留空则不修改" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="留空则不修改" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="customerRebatePrivate" label="客户返点(对私%)">
-                <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="留空则不修改" />
+                <InputNumber style={{ width: '100%' }} min={-100} max={100} precision={2} placeholder="留空则不修改" />
               </Form.Item>
             </Col>
           </Row>
